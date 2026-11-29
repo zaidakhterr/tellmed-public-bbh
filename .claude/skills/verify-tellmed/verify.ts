@@ -170,8 +170,8 @@ function serverEnv(run: Run): NodeJS.ProcessEnv {
   };
 }
 
-function oneShot(run: Run, script: string): string {
-  const out = spawnSync(process.execPath, ["--env-file-if-exists=../../.env", script], {
+function oneShot(run: Run, script: string, args: string[] = []): string {
+  const out = spawnSync(process.execPath, ["--env-file-if-exists=../../.env", script, ...args], {
     cwd: join(root, "apps/server"),
     env: serverEnv(run),
     encoding: "utf8",
@@ -305,7 +305,8 @@ async function launch(args: string[]) {
       throw new Error(`migrate did not report schema ${run.schema}:\n${migrated}`);
     }
 
-    const seeded = oneShot(run, "src/db/seed.ts");
+    // The seed prints its sign-in links only when asked.
+    const seeded = oneShot(run, "src/db/seed.ts", ["--links"]);
 
     writeFileSync(join(dir, "seed.log"), seeded);
 

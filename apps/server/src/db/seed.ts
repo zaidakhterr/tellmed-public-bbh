@@ -11,7 +11,8 @@
  * A database seeded before 29 Nov 2026 held a German demo; a re-run brings it to the English one
  * (`seedRules.ts`): the clinic's name and the reception account's name move only while they are
  * exactly what the earlier seed wrote, and the language moves from `de` on that upgrade only.
- * Prints a fresh sign-in link path for each patient and the open intake's id.
+ * Prints the open intake's id, and with `--links` (or `SEED_PRINT_LINKS=true`) a fresh sign-in
+ * link path for each patient: each is a bearer token, so a plain run keeps them out of the log.
  */
 import { closeSql, schemaName, type TransactionSql, withSql } from "@tellmed/partners/postgres";
 import { createPatientLink, hashPassword } from "../session.ts";
@@ -995,9 +996,15 @@ if (import.meta.main) {
       `${staffAccounts[1]?.email} (admin) and one per doctor (${doctors.map((d) => d.email).join(", ")})`,
   );
 
-  for (const p of patients) {
-    // A developer may use these links long after the seed ran: 24 hours, not the texted 30 minutes.
-    console.log(`${p.name}: /api/patient/link/${await createPatientLink(p.id, 24 * 60)}`);
+  if (process.argv.includes("--links") || process.env.SEED_PRINT_LINKS === "true") {
+    for (const p of patients) {
+      // A developer may use these links long after the seed ran: 24 hours, not the texted 30 minutes.
+      console.log(`${p.name}: /api/patient/link/${await createPatientLink(p.id, 24 * 60)}`);
+    }
+  } else {
+    console.log(
+      "sign-in links: run `pnpm db:seed -- --links` (or SEED_PRINT_LINKS=true) to print them",
+    );
   }
 
   console.log(`open intake (${openPatient.name}): ${openIntakeId}`);
