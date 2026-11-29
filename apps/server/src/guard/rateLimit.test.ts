@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { clientAddress, createLimiter, limitsOn, rateLimits } from "./rateLimit.ts";
+import { addressHeader, clientAddress, createLimiter, limitsOn, rateLimits } from "./rateLimit.ts";
 
 const window = { limit: 3, windowMs: 1000 };
 
@@ -73,7 +73,17 @@ test("RATE_LIMITS=off switches the limits off; anything else keeps them", () => 
   assert.equal(limitsOn(" OFF "), false);
 });
 
-test("the address is Cloudflare's when present, else the socket's, and never long", () => {
+test("a client's address header is believed only when the deployment names it", () => {
+  assert.equal(addressHeader(undefined), undefined);
+  assert.equal(addressHeader(""), undefined);
+  assert.equal(addressHeader("  "), undefined);
+  assert.equal(addressHeader("CF-Connecting-IP"), "cf-connecting-ip");
+  assert.equal(addressHeader(" X-Real-IP "), "x-real-ip");
+  assert.equal(addressHeader("not a header"), undefined);
+  assert.equal(addressHeader("x".repeat(65)), undefined);
+});
+
+test("the address is the proxy's when given, else the socket's, and never long", () => {
   assert.equal(clientAddress("203.0.113.7", "127.0.0.1"), "203.0.113.7");
   assert.equal(clientAddress(undefined, "127.0.0.1"), "127.0.0.1");
   assert.equal(clientAddress(" ", "::1"), "::1");

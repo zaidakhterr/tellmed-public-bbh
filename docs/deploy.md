@@ -37,6 +37,7 @@ pnpm db:seed   # demo data only
 | `AIKIDO_TOKEN`                                      | yes     | optional; adds dashboard reporting to the Zen firewall                   |
 | `AIKIDO_BLOCK`                                      | no      | `true`: Zen blocks attacks (without it or the token Zen is off)          |
 | `PUBLIC_ORIGIN`                                     | no      | the public address, e.g. `https://tellmed.example`; without it no SMS    |
+| `CLIENT_ADDRESS_HEADER`                             | no      | `CF-Connecting-IP` behind Cloudflare, for the rate limits; unset: socket |
 | `DEMO_ACCOUNTS`                                     | no      | `true` only for a public demo: the Demo button signs in with no password |
 | `SIGNIN_LINK_ON_SCREEN`                             | no      | `true` only for a demo: also shows the texted link, so a number signs in |
 | `DB_SCHEMA`                                         | no      | leave unset for `public`                                                 |
