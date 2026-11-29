@@ -462,10 +462,18 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
     setZoom(noZoom);
   }
 
+  // Turning the body keeps the place in view: the back is the front mirrored on the same frame,
+  // so the zoom stays and its horizontal offset is mirrored (the head stays on the head).
   function showView(next: View) {
+    if (next === view) return;
+
+    const { width, height } = size();
+
     setView(next);
     setGlide(false);
-    setZoom(noZoom);
+    setZoom((before) =>
+      clamp({ ...before, x: width - width * before.scale - before.x }, width, height),
+    );
   }
 
   function tap(clientX: number, clientY: number, target: Element) {
