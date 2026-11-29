@@ -38,6 +38,8 @@ pnpm db:seed   # demo data only
 | `AIKIDO_BLOCK`                                      | no      | `true`: Zen blocks attacks (without it or the token Zen is off)          |
 | `PUBLIC_ORIGIN`                                     | no      | the public address, e.g. `https://tellmed.example`; without it no SMS    |
 | `CLIENT_ADDRESS_HEADER`                             | no      | `CF-Connecting-IP` behind Cloudflare, for the rate limits; unset: socket |
+| `DATABASE_CA_CERT`                                  | no      | the database's CA (PEM, one line or a path); then the host is verified   |
+| `DATABASE_TLS_INSECURE`                             | no      | `true` only to roll back: TLS without any check, with a warning          |
 | `DEMO_ACCOUNTS`                                     | no      | `true` only for a public demo: the Demo button signs in with no password |
 | `SIGNIN_LINK_ON_SCREEN`                             | no      | `true` only for a demo: also shows the texted link, so a number signs in |
 | `DB_SCHEMA`                                         | no      | leave unset for `public`                                                 |

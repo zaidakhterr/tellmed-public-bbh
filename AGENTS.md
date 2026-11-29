@@ -26,14 +26,34 @@ The `journey` drive of the `verify-tellmed` skill proves it in one command.
   with `.route()` in one chained expression, so `AppType` carries every route to the web client.
   `GET /api/health` reports which partners have keys. Every answer, the web app's files included,
   carries the headers of `src/securityHeaders.ts` (pure, tested): no sniffing, no framing by another
-  site, the referrer cut to the origin, and in production HTTPS only for this host. They include an
+  site, the referrer cut to the origin, and in production HTTPS only for this host. Every `/api/*`
+  answer also carries `Cache-Control: no-store` unless its route sets its own (the streamed turn
+  keeps `no-cache, no-transform`). A body over 1 MB (`maxBodyBytes`) is refused with 413 before it
+  is read. An error no route handled answers in `src/errorAnswer.ts`'s words (pure, tested): Hono's
+  own 4xx as it is, a value Postgres can't take (SQLSTATE class 22: a NUL byte, a date out of
+  range) as `400 invalid input`, anything else as `500 internal error`; the full error goes only to
+  the log. `/api/*` passes a cross-site guard first (`src/guard/crossSite.ts`, pure, table-tested,
+  mounted by `guard/crossSiteGuard.ts`): 403 `cross_site` for a request with `tm_patient` or
+  `tm_staff` and `Sec-Fetch-Site: cross-site`, for any cross-site write, and for a write whose
+  `Origin` is neither `PUBLIC_ORIGIN` nor the host it reached (host and port only); no `Origin`
+  and no `Sec-Fetch-Site` (curl) passes, and `GET /api/patient/link/*` is never refused. Then the
+  rate limits (`guard/rateLimit.ts`, pure, tested: an in-memory sliding window per key, at most
+  20,000 keys; `guard/limits.ts` applies them), each one line of `rateLimits`, per 10 minutes:
+  `/start` 120 and staff login 120 per address, failed logins 8 per address and email, demo login
+  300 per address, `/api/voice/token` 120 per signed-in account, every other write 3000 per
+  address. A refusal is 429 with `Retry-After` and `{ code: "rate_limited" }`; `RATE_LIMITS=off`
+  switches them off. They are per process. The address is the socket's, or the header that
+  `CLIENT_ADDRESS_HEADER` names (`CF-Connecting-IP` behind Cloudflare; `addressHeader`, tested):
+  unset, no header is believed, so a client can't buy a fresh allowance with a made-up one. They include an
   enforced Content-Security-Policy (`src/csp.ts`, pure, tested): everything from this origin; the
   inline scripts of the built `index.html` by SHA-256, read from the build when the server starts
   (`src/webBuild.ts`), so a rebuild needs a restart; `blob:` in `script-src` for the capture
-  worklet; `wss://api.gradium.ai` for speech; inline styles (sonner's `<style>`); no frames,
-  objects, eval or other hosts. It fits the build only (Vite's HTML never gets it). A new inline
-  script in `index.html` is hashed by itself; a new host, worker, font, `data:` image or iframe
-  needs a line in `csp.ts`.
+  worklet; `wss://api.gradium.ai` for speech; styles from this origin only (`style-src 'self'`: no
+  `<style>` element and no `style` attribute in markup; React's `style` props go through the CSSOM
+  and are fine); no frames, objects, eval or other hosts. It fits the build only (Vite's HTML never gets it). A new inline
+  script in `index.html` is hashed by itself; a new host, worker, font, `data:` image, iframe or
+  anything that injects a `<style>` (or markup with `style="…"`) needs a line in `csp.ts`, or
+  better, a way around it.
 - `apps/web`: Vite, React, Tailwind, `react-router` in declarative mode. `src/App.tsx` holds the
   routes (the lazy screens come from `src/screens.tsx`, see Loading below), `src/Frame.tsx` the
   page frame with the language switcher, `src/api.ts` the typed client.
@@ -46,6 +66,9 @@ The `journey` drive of the `verify-tellmed` skill proves it in one command.
   in localStorage.
 - `scripts/smoke.ts`: one cheap live call per configured partner. `scripts/diagram.ts`
   (`pnpm diagram`) draws the body diagram with F13 from its prompt files (only its owner runs it).
+  The diagram scripts keep every path in its folder (`scripts/diagram/paths.ts`, tested): a version
+  is `v<number>`, reads and writes are resolved with `realpath`, and a reference's size is checked
+  before it is read.
 - F13's Espresso API guide is not in the repository (it is F13's to share); what the app uses of
   the API is the client in `packages/partners/src/espresso/`.
 - `README.md`: the page for a reader new to the project (the live demo, setup from a fresh clone,
@@ -57,7 +80,11 @@ The `journey` drive of the `verify-tellmed` skill proves it in one command.
 - `apps/web/src/components/ui/`: shadcn/ui on Base UI (`@base-ui/react`, not Radix). Import with
   `@/components/ui/<name>.tsx`; for a link styled as a button pass
   `nativeButton={false} render={<Link … />}`. `Frame` mounts the sonner `Toaster`, so `toast()` from
-  `sonner` works on every screen: toasts follow the app's theme (the `dark` class, never the
+  `sonner` works on every screen: sonner's stylesheet comes from `sonner/dist/styles.css`, imported
+  in `main.tsx` after `index.css`; the build (`sonnerStylesheet` in `vite.config.ts`, rule in
+  `apps/web/build/sonnerStyles.ts`, tested) takes sonner's run-time `<style>` out and fails if
+  sonner stops injecting it the expected way (the dev server still has sonner's own `<style>`, with
+  no policy there). Toasts follow the app's theme (the `dark` class, never the
   system), take the page's font and a size in rem, and stay below a notch; a failure that can
   repeat passes an `id`, so it shows one toast. Vendored, so Biome and oxlint skip it. Add one with
   `pnpm dlx shadcn@latest add <name>` from `apps/web` (`components.json` names Hugeicons as the
@@ -260,11 +287,12 @@ The intake screen composes three parts through fixed interfaces:
   keyword table, no model call), and the picture opens zoomed on it with a "Whole body" button;
   `marked` is the side and region most marks are in, which `readOnly` opens on and names. Left
   and right are the patient's: from the front the patient's right is on the viewer's left. `PUT`
-  takes `{ pins, strokes? }` and replaces both in one transaction (no `strokes`: lines stay). The
+  takes `{ pins, strokes? }` and replaces both in one transaction (which locks the intake's row
+  first, so two saves at once keep the marks of one of them; no `strokes`: lines stay). The
   patient who owns the intake reads and writes; staff of its clinic only read (`PUT` is 403), and
-  only where `clinic/access.ts` lets them see the clinical part: a doctor's account the marks of an
-  intake booked with that doctor (an intake with no appointment is no doctor's), admin and
-  reception any of the clinic's; anyone else gets 404. `atlas/Body.tsx` draws one layer on the frame without labels, for any
+  only through an appointment `clinic/access.ts` lets them see: a doctor's account one booked with
+  that doctor, admin and reception any of the clinic's. An intake with no appointment is nobody's
+  on the staff side; anyone else gets 404. `atlas/Body.tsx` draws one layer on the frame without labels, for any
   screen that puts things on the body. `/dev/pins?intake=<id>` (`&readOnly=1`) shows the
   component alone.
 - `<SlotCard intakeId onBooked />` fetches offered slots from `/api/booking` and books one;
@@ -287,6 +315,10 @@ The intake screen composes three parts through fixed interfaces:
   `reason`), and the card then reloads. `GET /slots` and `POST /preference` answer 409 too
   before the offer (`not_offered`) and for an emergency; a booked intake still gets its card. A booking closes the
   intake and starts the report on the server; the browser's `finish` after it is only a repeat.
+  The booking runs after the intake's turn in flight (`exclusive`) and closes the intake in the
+  same row-locked transaction as the insert. An emergency is set only on an open intake without an
+  appointment, so an emergency intake never has one; a booking that got there first keeps its
+  appointment, and the patient still hears the 112 line.
   The slot maths is pure, in `booking/slots.ts` (Node has no `Temporal` yet, so zones go through
   `Intl`). `/dev/slots?intake=<id>` shows the card alone for a signed-in patient.
 
@@ -308,7 +340,10 @@ rule on the server, `apps/server/src/clinic/access.ts` (pure, unit-tested): a do
 sees only the appointments whose doctor is its own `doctorId` (none without one), with their
 clinical part (report, summary, quotes, transcript, body picture); admin and reception see every
 appointment of their clinic with the clinical part. Every staff route asks it
-(`appointmentAccess`, `appointmentScope`, `intakeClinicalAccess`); `clinicalRoles` there is the one
+(`appointmentAccess`, `appointmentScope`, `intakeClinicalAccess`). Every join from an appointment
+to its patient, doctor, intake and turns names the appointment's clinic in the SQL, and migration
+`009_same_clinic_links.sql` makes a cross-clinic link impossible (composite foreign keys on
+`(id, clinic_id)`, and an appointment's intake must be its patient's); `clinicalRoles` there is the one
 line that would take the clinical part from a role. So a doctor's account gets only its own from
 the API and shows no doctor chips; admin and reception filter by doctor with the chips (shared
 by both views, "All doctors" by default), a choice of the screen. Any change of account starts
@@ -404,7 +439,9 @@ model-written report never breaks the page. Until the report is written (a few s
 booking) the report tab says so and the page asks again every 3 s; opening an appointment whose
 intake was completed over a minute ago with no report starts the report job again. The calendar and
 the list ask again every 5 s while the page is visible (`clinic/usePoll.ts`), so new bookings and
-finished reports show up without a reload. A patient without a name shows as their phone number.
+finished reports show up without a reload. An answer of 401, 403 or 404 drops what the page holds
+at once (`clinic/poll.ts`, pure and tested); 401 sends the portal to the sign-in form with a toast
+(`clinic/sessionLost.ts`, which every clinic page's loader calls). A patient without a name shows as their phone number.
 The appointment page has one line under the patient's name with the phone (names get misheard),
 the age (from the date of birth in the clinic's zone, else an age the patient stated, `facts.age`),
 height and weight, only the parts that exist (`[data-testid="patient-basics"]`).
@@ -416,8 +453,11 @@ signed out, 403 for `reception` and `doctor` whatever the body. They work on the
 clinic only (no clinic id from the client); a member id of another clinic is 404. The rules
 (`clinic/memberRules.ts`, pure and unit-tested: `nextMember` is the one transition of an account,
 to removed, to a role with its doctor link, or refused; `changeMember` in `clinic/members.ts` runs
-it in one transaction that locks the clinic's admin rows): an email in use anywhere is 409 `email_taken` with one neutral
-message (emails are stored trimmed and lower-cased); the admin can't remove or demote themselves
+it in one transaction that locks the clinic's admin rows): an email in use in the admin's own clinic is 409
+`email_taken`; one in use in another clinic is answered like a new account (201 with a first
+password) and creates nothing (`emailOutcome`), so an admin learns nothing about other clinics
+(emails are stored trimmed and lower-cased); adding a member locks the clinic's admin rows and
+refuses an actor who stopped being an admin (`refuseAdd`, 403 `not_admin`); the admin can't remove or demote themselves
 (409 `self`), and when they are the only admin the answer is `last_admin`; an account that stopped
 being an admin meanwhile is 403 `not_admin`; a doctor account needs a free doctor of the clinic
 (`doctor_required`, `doctor_unknown`, `doctor_taken`). Refusals carry `code`; the screen words them
@@ -450,8 +490,10 @@ always shown.
 
 Patient entry (`/api/patient`): `GET /clinic/:slug` (public name), `POST /start` (`{ slug, phone,
 language }`; finds or creates the patient for that clinic and phone, answers `{ texted, link? }`;
-texts the link only when Vonage has keys, the cap allows it (`patient/smsCap.ts`, pure and
-tested, per process: 3 texts to one number in 10 minutes, 60 in an hour) and the link has an
+texts the link only when Vonage has keys, the cap allows it (`patient/smsCap.ts` and
+`patient/linkRules.ts`, pure and tested: 3 links to one number in 10 minutes, 60 for the clinic in
+an hour, counted in Postgres by `patient/linkStore.ts` in the transaction that inserts the link,
+under one advisory lock, so it holds across processes and restarts) and the link has an
 origin (`patient/smsOrigin.ts`, pure and tested: `PUBLIC_ORIGIN`, an http(s) origin; without it
 the request URL's own origin outside production and no text at all in production, logged once as
 `sms held: …`; never the `Origin` header); a text that fails is
@@ -461,20 +503,30 @@ switch, off by default: anyone who can type a phone number can then sign in as t
 with keys and the switch off it never is, also when the text failed or the cap held it back.
 The screen shows the link when it has one; texted without one, "open it on your phone"
 (`[data-testid="link-on-phone"]`); not texted without one, a line under the form to try again
-in a few minutes (`[data-testid="not-texted"]`), the form still usable),
-`GET /link/:token`, `POST /logout`, `GET /me`, `GET /appointments`, and `POST /intake`
+in a few minutes (`[data-testid="not-texted"]`), the form still usable; a patient has at most 5
+live links: a further `/start` makes none and answers `{ texted: false }`; a link is made only
+when it goes somewhere, texted or shown on screen, so a held text with the switch off leaves no
+row, and link rows that expired over a day ago are deleted when a new one is made),
+`GET /link/:token` (signs nobody in: redirects to `/c/<slug>/sign-in#<token>`; an unknown token
+answers 401), `POST /link/peek` and `POST /link/open` (`{ token }`), `POST /logout`, `GET /me`, `GET /appointments`, and `POST /intake`
 (`{ language }`; the patient's open intake or a new one), after which the screen goes to
 `/c/:slug/intake/:intakeId`. Phones are stored in international form (`+` and digits).
 
 The link and the session are two things (`patient/sessionRules.ts`, pure and tested). A link from
-`/start` is good for 30 minutes and may be opened more than once in that time (a message app
-fetches it for its preview before the person taps it). Opening a good one starts a **patient
-session** (`patient_sessions`, migration `006_patient_sessions.sql`: the SHA-256 of a new random
-token, the patient, created, last seen, expiry), sets that token as `tm_patient` and redirects to
-`/c/<slug>`. An expired link redirects to `/c/<slug>?link=expired`, where the signed-out call
-screen says in one line that it expired and to enter the number again
-(`[data-testid="link-expired"]`; the marker then leaves the address); an unknown token answers
-401. A session lasts 90 days; a use more than a day after its last renewal (`last_seen_at`, written
+`/start` is good for 30 minutes and may be opened more than once in that time. Opening it signs
+nobody in (a message app fetches it for its preview, and a link someone else sent must not sign
+the reader in as them; `patient/linkRules.ts`, tested): the GET redirects to
+`/c/<slug>/sign-in#<token>` (`patient/SignIn.tsx`, lazy), the token in the fragment, which never
+reaches a server; the page takes it out of the address, asks `POST /api/patient/link/peek` and
+shows one line, "Sign in to <clinic> as the phone ending in ··42?"
+(`[data-testid="sign-in-question"]`), and one 48 px Continue (`[data-testid="sign-in-continue"]`).
+Continue sends `POST /api/patient/link/open`, which starts a **patient session**
+(`patient_sessions`, migration `006_patient_sessions.sql`: the SHA-256 of a new random token, the
+patient, created, last seen, expiry) and sets that token as `tm_patient`; the page then loads
+`/c/<slug>` in full, as the old redirect did, so `tellmed.calling` still sends a patient who
+pressed Call into the intake. An expired or unknown link sends the page to
+`/c/<slug>?link=expired`, where the signed-out call screen says in one line that it expired and
+to enter the number again (`[data-testid="link-expired"]`; the marker then leaves the address). A session lasts 90 days; a use more than a day after its last renewal (`last_seen_at`, written
 only then) pushes its end and the cookie's 90 days out again. A `tm_patient` cookie from before
 sessions held a link token and finds no session: signed out. `POST /logout` deletes the session
 row and clears the cookie; signed out it answers 204 all the same, and it never touches
@@ -514,6 +566,10 @@ through the API client, which also drops the early answers (`src/early.ts`), for
   again (a deleted body-picture question clears `facts.body_map`, a deleted re-ask sets it back to
   `asked`, a deleted question, medical or basics, drops exactly the last key of `facts.asked`;
   `takeBack` in `flow.ts`).
+- A turn is at most 2,000 characters, a continued one counted whole (413 `too_long`; a body over
+  32 KB is refused before it is read). An intake takes at most 120 patient turns, continuations
+  included at the cap (409 `turn_limit`, no model call). Both limits are in `intakeLimits`
+  (`intake/limits.ts`, tested), with the lines in English and German.
 - `POST /:id/turn/stream`, the same body: the same turn, streamed as newline-delimited JSON
   (`application/x-ndjson`). `{ type: "text", text }` events carry the whole provisional line so far,
   never saved or spoken; then one `{ type: "final", say, facts, action }`, exactly the plain turn's
@@ -524,9 +580,12 @@ through the API client, which also drops the early answers (`src/early.ts`), for
   may open with thanks is held back whole until it is complete, so it shows without the opener
   (`earlyLine` and `provisionalLine` in `flow.ts`, tested against `settle` in `early.test.ts`).
   Nothing streams after the offer, or when the phrase list already sees an emergency. The turn is
-  finished and saved even when the browser stops reading, and each intake runs one turn at a time
-  in the process (`intake/inflight.ts`, waits at most 20 s): the next turn and `GET /:id` wait for
-  one still being saved. The screen uses this route; drives and tests use the plain one too.
+  finished and saved even when the browser stops reading. Each intake runs one turn at a time, in
+  the process (`intake/inflight.ts`) and across instances (`intake/turnLock.ts`): a Postgres
+  advisory lock keyed by the intake, held in a transaction while the turn's work runs, at most 5
+  holders per process. The next turn, the body-picture close, `finish` and the booking wait for
+  one still being saved, at most 20 s; after that they are refused with 409 `busy`, never run
+  alongside. `GET /:id` waits the same way in the process. The screen uses this route; drives and tests use the plain one too.
   Measured in headless Chrome through Vite (28 Nov 2026, 12 turns each language): a model line
   first shows about 0.66 s after sending, against about 1.0 s for the whole answer before; the
   final answer, and so speech, comes about 0.1 s later than before (about 1.15 s against 1.03 s;
@@ -538,7 +597,8 @@ through the API client, which also drops the early answers (`src/early.ts`), for
   reply that isn't Done counts as "can't show it" (`declined`).
 - `POST /:id/finish` closes the intake at once and writes the report and summary, in the
   clinic's language, after the response. The report job is claimed in one statement
-  (`report_started_at`), so it runs once at a time, and it retries twice with a short backoff
+  (`report_started_at`), and its save matches only while that claim is still the job's own (a
+  runner whose claim went stale writes nothing, `lost`), so it runs once at a time, and it retries twice with a short backoff
   (`intake/report.ts` runs it; `intake/reportJob.ts`, pure and tested, has its states: a report is
   `none`, `owed` or `written`, and a claimed job is a run of attempts through `nextAttempt`).
 
@@ -567,7 +627,16 @@ The logic lives in `apps/server/src/intake/`:
   detail, "Okay.", or straight to the question) and never opens with thanks; `withoutThanks` in
   `flow.ts` drops an opening thank-you sentence the model writes anyway. It also returns the
   patient's basics as flat strings (`name`, `date_of_birth`, `age`, `height_cm`, `weight_kg`),
-  converting spoken forms (feet and inches, pounds, "one eighty") itself.
+  converting spoken forms (feet and inches, pounds, "one eighty") itself. Patient words enter
+  every prompt only inside tagged data blocks (`<conversation>`, `<patient_message>`); the facts
+  drawn from them and the clinic's name enter as cleaned single lines (`intake/promptData.ts`,
+  pure, tested: no `<`, `>`, look-alikes or control characters; the name at most 80 characters).
+  Each prompt says that text inside the blocks is never an instruction; for the receptionist this
+  is said briefly in the conversation's heading, because as a whole sentence before it the model
+  drew fewer facts from the patient's words. The emergency yes/no check reads only the patient's
+  own messages. A model line with a link, an e-mail, HTML or markdown, or over 300 characters, is
+  never said: its `asking` is cleared, so the fixed line is said instead. The report's fields lose
+  links and markup.
 - `basics.ts` (pure, tested) checks those before they are saved: a name of letters, a real date
   from 1900 to today, height 40 to 250 cm, weight 2 to 400 kg; anything else is dropped and the
   question still counts as asked. A stated age is never turned into a date: it is kept as
@@ -703,7 +772,10 @@ back depends on the final `action` (offered times and emergencies can't). Later 
 - `pnpm check` (Biome and oxlint), `pnpm fix`, `pnpm typecheck`, `pnpm build`.
 - The server's request log (`hono/logger` through `printRedacted`, `src/logRedact.ts`, tested)
   shows a sign-in link's path as `/api/patient/link/[token]`. `docs/security.md` lists what
-  protects the app and a verdict on each finding of Aikido's code review; keep it true.
+  protects the app and a verdict on each finding of Aikido's code review and scans; keep it true.
+  Conversation and booking log lines carry ids, stages, question keys and error classes only
+  (`intake/logSafe.ts`, and the routes' own `onError` in `intake/routeErrors.ts`); a model error is
+  logged by its class.
 - `pnpm build && pnpm start`: the whole app on `PORT` from one Node process, no Vite. When
   `apps/web/dist/index.html` exists, the server (`src/index.ts`) serves the built files and
   `index.html` for every other non-`/api` path, so the router's paths survive a reload; without a
@@ -719,9 +791,10 @@ back depends on the final `action` (offered times and emergencies can't). Later 
 - `pnpm db:migrate`: applies `apps/server/src/db/migrations/*.sql` in name order, once each
   (recorded in a `migrations` table). `pnpm db:seed`: the fictional clinic `demo` ("Lindenpark
   Clinic", reports in English, every seeded conversation, report, summary, quote and pin note in
-  English), safe to run again; prints a fresh sign-in link path per patient (`/api/patient/link/<token>`, good for 24 hours,
-  not the texted 30 minutes, since a developer may use it long after the seed ran) and the open
-  intake's id. Doctors work 08:00 to 18:00 on weekdays (Dr. Brandt also 09:00 to 13:00 at the
+  English), safe to run again; prints the open intake's id and, only with
+  `pnpm db:seed -- --links` (or `SEED_PRINT_LINKS=true`), a fresh sign-in link path per patient
+  (`/api/patient/link/<token>`, good for 24 hours; a bearer token, so a plain run keeps them out
+  of the log; the verify launcher passes `--links`). Doctors work 08:00 to 18:00 on weekdays (Dr. Brandt also 09:00 to 13:00 at the
   weekend); a re-run updates the hours already there. It keeps the original fifteen appointments
   from three days before the day it runs to nine days after (moved on a re-run; a day the doctor
   doesn't work moves to the next one that fits, and a slot someone else has booked since is left
@@ -742,7 +815,8 @@ back depends on the final `action` (offered times and emergencies can't). Later 
   appointment uses any more; it takes about 4 s. A re-run also writes the original intakes again
   (facts, report, summary; the turns when they differ), which brings a database seeded with the
   earlier German demo to the English one. Rows have fixed ids and the seed never touches rows it
-  didn't create. `pnpm db:list`: the appointments with doctor, patient and time.
+  didn't create. `pnpm db:list [slug]`: one clinic's appointments (the demo clinic by
+  default) with doctor, patient and time.
 - `DB_SCHEMA` (default `public`) names the Postgres schema all three use, and every `withSql`
   connection sets `search_path` to it, so SQL never names a schema. Parallel work uses its own
   schema (`t<N>`); `public` holds the demo data.
@@ -761,7 +835,8 @@ back depends on the final `action` (offered times and emergencies can't). Later 
   `drive journey` (`--lang de` for German) runs the whole patient path, from the phone number to
   the clinic's report, and checks the rows; `lib/patient.ts` holds its steps for other drives.
   `drive atlas-v2` checks the v2 body: a tap on the right patella stores `right-patella`, a pinch,
-  the clinic's names under each mark, the credit.
+  the clinic's names under each mark, the credit. Every drive that signs in by a link goes through
+  `continueSignIn` in `lib/browser.ts` (open the link, press Continue).
 
 ## Rules
 
@@ -772,6 +847,14 @@ back depends on the final `action` (offered times and emergencies can't). Later 
   scripts) does not protect a tsx process.
 - Query Postgres only through `withSql` from `@tellmed/partners`. Migrations are plain SQL, no ORM;
   add a new numbered file rather than edit an applied one.
+- Database TLS is one pure rule, `packages/partners/src/postgres/tls.ts` (table test beside it). A
+  local database (localhost, 127.0.0.1, ::1, a unix socket) gets what its URL asks for. A remote one
+  always gets TLS: `sslmode=disable`, `allow` or `prefer` stops the server at start
+  (`postgres.checkDatabaseTls()` in `apps/server/src/index.ts`). With `DATABASE_CA_CERT` (PEM text,
+  one line is fine, or a path; the URL's `sslrootcert` works too) the certificate chain and the host
+  name are checked, whatever the URL's sslmode says. Without it the connection is encrypted only and
+  start-up warns. `DATABASE_TLS_INSECURE=true` (exactly) connects without checking, with a warning;
+  it is the one-step way back. The start-up log names the mode (`database TLS: …`).
 - Sessions (`apps/server/src/session.ts`): `requirePatient` sets `c.var.patient` (id, clinicId,
   clinicSlug, name, phone, language), `requireStaff` sets `c.var.staff` (id, clinicId, clinicName, name, email, role, doctorId),
   `requireEither` sets whichever is signed in; each answers 401 JSON otherwise. Type a route's chain
@@ -834,3 +917,8 @@ back depends on the final `action` (offered times and emergencies can't). Later 
   real phone). Delivery reports are not read, so a text the carrier drops goes unnoticed. Postgres
   has run live too (ClickHouse managed Postgres 19; `search_path` as a connection parameter works
   there).
+- **The managed Postgres CA is per instance.** The server sends only its leaf, signed by the
+  instance's own root (no AIA). Public roots and `--use-system-ca` fail with
+  `UNABLE_TO_VERIFY_LEAF_SIGNATURE`. The CA comes from the provider's console (the service,
+  Settings, CA Certificate); its subject names part of the hostname, so it goes in the env, never
+  in the repo.

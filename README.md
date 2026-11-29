@@ -34,7 +34,8 @@ Body pictures drawn from BodyParts3D, © The Database Center for Life Science, l
 [CC Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
 
 - **Sign-in by phone number.** The patient enters a phone number and follows a link. With Vonage
-  keys the link is texted and not shown; without them it is shown on the screen. The link is good
+  keys the link is texted and not shown; without them it is shown on the screen. Opening the link
+  shows the clinic and the phone's last two digits and signs in on Continue. The link is good
   for 30 minutes and starts a session that lasts until the patient signs out, or 90 days without a
   visit. Signed in, the call screen shows what the clinic has on file (name, phone, date of birth
   and age, height, weight) and a Sign out button.
@@ -114,8 +115,8 @@ pnpm db:migrate   # prints the schema and the migrations it applied
 pnpm db:seed      # the fictional clinic "demo": doctors, patients, appointments, reports
 ```
 
-Both are safe to run again. The seed prints a sign-in link path for each seeded patient, good
-for 24 hours.
+Both are safe to run again. `pnpm db:seed -- --links` also prints a sign-in link path for each
+seeded patient, good for 24 hours (a plain run keeps these tokens out of the log).
 
 ### 4. Run
 
@@ -148,7 +149,7 @@ development without HTTPS.
 | `pnpm check`                      | Biome and oxlint; `pnpm fix` applies the safe fixes                           |
 | `pnpm typecheck`                  | TypeScript over every package                                                 |
 | `pnpm db:migrate`, `pnpm db:seed` | Tables and demo data, into `DB_SCHEMA`                                        |
-| `pnpm db:list`                    | The appointments with doctor, patient and time                                |
+| `pnpm db:list [slug]`             | One clinic's appointments (`demo` by default) with doctor, patient and time   |
 | `pnpm smoke`                      | One cheap live call per configured partner (it opens a Gradium voice session) |
 
 ## How to verify
@@ -188,6 +189,9 @@ commands, and an untested Cloud Run variant.
 ## APIs, frameworks and tools
 
 ### Partner APIs
+
+What Aikido's code review and scans found, what we fixed and the test behind each fix:
+[docs/security.md](docs/security.md).
 
 | Partner                                | What it does here                                                                                                                                                       | Where                                                                                                     |
 | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
@@ -277,9 +281,10 @@ scripts that drew and checked it, with what a re-run needs, are in `f13-diagram/
   `SIGNIN_LINK_ON_SCREEN=true`, the link is shown on the screen, so whoever types a phone number
   gets that patient's session. A text from the live demo has reached a real phone, but delivery
   reports are not read, so a text the carrier drops goes unnoticed.
-- **The database's certificate is not verified.** Connections to managed Postgres use TLS, but a
-  verifying connection fails with the provider's certificate chain, so the server is not
-  authenticated. [docs/security.md](docs/security.md) has this and the rest of the security review.
+- **The database's certificate is not verified on the live demo yet.** A remote database always
+  gets TLS, but the provider signs each instance with its own CA; verification turns on with
+  `DATABASE_CA_CERT` once that CA is set. [docs/security.md](docs/security.md) has this and every
+  other finding of Aikido's review and scans.
 - **Voice is the least proven part.** Its automated checks run in headless Chrome with a fake
   microphone, and the rule for when a turn ends is tested on recorded sessions. Whether a phone's
   echo cancellation keeps the assistant from hearing itself is not tested. The microphone gate
@@ -291,8 +296,10 @@ scripts that drew and checked it, with what a re-run needs, are in `f13-diagram/
   skeleton passed, most of the muscles are still unchecked. One adult male pose; no organs,
   vessels or nerves; part names in English only.
 - **One clinic.** Clinics are created by the seed; `/clinic/register` is a "coming soon" page.
-- **One server process.** Each intake's turns are kept in order by an in-process lock, so the app
-  is not ready to run as several instances.
+- **One server process is what has run.** Each intake's turns take a Postgres advisory lock, so
+  two instances keep them in order (checked with two processes), but the rate limits are kept in
+  each process's memory. One process lets five turns hold the lock at once, so about 80 turns at
+  the same moment would get `busy`.
 - **The Demo button signs anyone in as any demo account.** It exists only for the demo clinic and
   is off unless `DEMO_ACCOUNTS=true`.
 - **On an iPhone the installed app keeps its own cookies,** so a sign-in link from the text, opened
@@ -304,8 +311,9 @@ scripts that drew and checked it, with what a re-run needs, are in `f13-diagram/
 - [docs/architecture.md](docs/architecture.md): how it fits together, the data model, one patient
   turn end to end, voice, the emergency path, who sees what, what is tested.
 - [docs/deploy.md](docs/deploy.md): the container and the tunnel; Cloud Run as an untested option.
-- [docs/security.md](docs/security.md): what protects the app, and a verdict on each finding of
-  Aikido's code review.
+- [docs/security.md](docs/security.md): the security write-up: every finding of Aikido's code
+  review and scans with what we did and the test that proves it, our own stress test, and what is
+  not fixed.
 - [AGENTS.md](AGENTS.md): the full internal reference (every route, rule and trap).
 - [f13-diagram/v2/README.md](f13-diagram/v2/README.md): the body diagram the app shows, how it
   was drawn and checked, and its licence notice (`NOTICE.md`). `f13-diagram/v1/` is the first
