@@ -35,9 +35,19 @@ function endsWithin(work: Promise<void> | undefined, limitMs: number): Promise<b
 const ignore = () => {};
 
 /**
+ * Requests that may wait on one intake at once. The screen sends one turn at a
+ * time (a reload or a finish may join it); more than this is a script, and is
+ * refused at once instead of growing the queue.
+ */
+export const maxWaiting = 4;
+
+const waiting = new Map<string, number>();
+
+/**
  * Runs `work` once the intake's previous turn here has ended, and holds the
  * intake until it ends. When the previous turn is still running after
- * `limitMs`, `work` never runs and the answer is `busy`.
+ * `limitMs`, or `maxWaiting` requests already wait on it, `work` never runs and
+ * the answer is `busy`.
  */
 export function oneAtATime<Result>(
   intakeId: string,
@@ -45,7 +55,21 @@ export function oneAtATime<Result>(
   limitMs = waitLimitMs,
 ): Promise<Result | Busy> {
   const previous = running.get(intakeId);
+  const queued = waiting.get(intakeId) ?? 0;
+
+  if (previous && queued >= maxWaiting) return Promise.resolve(busy);
+
   const admitted = endsWithin(previous, limitMs);
+
+  if (previous) {
+    waiting.set(intakeId, queued + 1);
+    void admitted.then(() => {
+      const left = (waiting.get(intakeId) ?? 1) - 1;
+
+      if (left > 0) waiting.set(intakeId, left);
+      else waiting.delete(intakeId);
+    });
+  }
   const run = admitted.then((ok): Promise<Result | Busy> => (ok ? work() : Promise.resolve(busy)));
 
   // Refused, the intake is still held by the turn before: that stays what the next one waits for.
