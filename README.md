@@ -14,11 +14,20 @@ medical advice, and it has not been assessed for clinical use or data-protection
 - Patient side: <https://tellmed.mlmaster.dev>
 - Clinic side: <https://tellmed.mlmaster.dev/clinic>. Press the floating **Demo** button and pick
   an account (reception, admin or one of four doctors); no password is needed.
+- Body atlas playground: <https://tellmed.mlmaster.dev/atlas/playground/>. The newest atlas F13
+  Espresso drew; zoom in to see the structures named.
 
 The demo clinic "Lindenpark Clinic", its doctors and staff, and the patients and reports it
 starts with are fictional. Anyone can open the demo and add to it, and anyone can read what was
 added, so please enter nothing real: use made-up symptoms and names. The sign-in link is texted to the number entered; a server
 without SMS keys, or with `SIGNIN_LINK_ON_SCREEN=true`, shows it on the screen instead.
+
+### Where to look, by partner
+
+- **F13 Espresso:** [Built with F13 Espresso](#built-with-f13-espresso), below.
+- **Aikido:** [docs/security.md](docs/security.md), the security write-up.
+- **Google DeepMind (Gemini), Gradium, ClickHouse, Vonage:** [Partner APIs](#partner-apis), what
+  each one does here and where its code is.
 
 ## What works today
 
@@ -56,6 +65,119 @@ Body pictures drawn from BodyParts3D, © The Database Center for Life Science, l
   it to German in Settings).
 - **Roles.** Reception and admin see the whole clinic; a doctor's account sees only its own
   appointments. An admin manages accounts and the clinic's settings.
+
+## Built with F13 Espresso
+
+Every body picture in TellMed was drawn by F13 Espresso, an API that answers words, and
+optionally one picture, with one SVG. The drawings are saved as files in `f13-diagram/`; the app
+never draws a body while it runs. Where a patient points, what the picture zooms to and what the
+clinic reads under each mark all come from the part names inside those drawings.
+
+![The atlas playground zoomed on the knees: skeleton and muscles drawn by F13, the structures named, a pin on the right knee, unchecked tiles in dashed frames](docs/img/atlas-playground.webp)
+
+### What F13 drew
+
+1. **v1: textbook figures from words.** We sent 51 requests, all answered. A figure asked for
+   by its usual textbook name ("the human skeleton, labelled") came back in 0.2 to 1.5 s with a
+   `<title>`, a `<desc>`, real `<text>` labels and one `data-part` group per named part (up to
+   28, for the circulatory system), and the whole-body figures share one body template. We kept
+   13 whole-body layers: skeleton, muscles front and back, organs, nerves, vessels, five more
+   systems and two photo versions. Good enough for a first demo, weak as anatomy.
+2. **v2: the app's body picture, drawn from a 3D dataset.** F13 also draws from one reference
+   picture sent with the words. We rendered the BodyParts3D anatomy dataset front and back, cut
+   it into tiles small enough to draw in detail (touching structures in separate sets, so
+   neighbours can't merge), had F13 draw each tile and checked every drawing against the dataset
+   (below). This is the picture patients tap and the clinic reads:
+
+   | Layer (parts, tiles checked) | Front         | Back          |
+   | ---------------------------- | ------------- | ------------- |
+   | Skeleton                     | 223, 36 of 38 | 200, 29 of 34 |
+   | Surface muscles              | 157, 12 of 28 | 120, 3 of 24  |
+   | Body-surface regions         | 30, 1 of 1    | 30, 1 of 1    |
+
+3. **The playground atlas.** The same method over more passes: skeleton, muscles with depth
+   peels, and organs, in a viewer that shows more names the further you zoom in
+   ([live](https://tellmed.mlmaster.dev/atlas/playground/)). Drawn and checked:
+
+   | System            |                 Front |       Back |
+   | ----------------- | --------------------: | ---------: |
+   | Skeleton          | 223 of 232 structures | 200 of 217 |
+   | Muscles (visible) |            178 of 213 | 157 of 168 |
+   | Organs            |            141 of 160 | 108 of 149 |
+
+### How a drawing is made and checked
+
+```mermaid
+flowchart TD
+  A["Render of one tile of BodyParts3D"] --> B["One F13 request: the render and a few words"]
+  B --> C["SVG drawing"]
+  C --> D["Script fits it to the render and names each shape after the structure it overlaps most"]
+  D --> E{"Outline within 3 units and centre within 2?"}
+  E -- "yes" --> F["Named"]
+  E -- "no" --> G["Left unnamed; the tile is redrawn or shown dashed"]
+  F --> H["Tiles stitched into one atlas per system and view"]
+  G --> H
+  H --> I["The app's body picture, v2"]
+  H --> J["The atlas playground"]
+```
+
+The rule in one line: a structure keeps its name only when the drawn shape overlaps it at IoU 0.5
+or more, its outline lies within 3 frame units of the dataset's (95th percentile) and its centre
+within 2. The body is 481.2 units tall, so 3 units is about 1 cm on the body.
+
+### Where the drawings work in the product
+
+| Patient: tap to pin                                                                                                      | Clinic: what lies under each mark                                                                                                           |
+| ------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| <img src="docs/img/patient-body.webp" width="200" alt="The body picture sheet: a pin on the right knee of the skeleton"> | <img src="docs/img/clinic-appointment.webp" width="480" alt="One appointment in the clinic portal: the marked body picture and the report"> |
+
+- **A tap stores a part.** A pin keeps its place on the frame and the id of the drawn part under
+  it, such as `right-patella` on the skeleton layer.
+- **The picture opens where it hurts.** When the patient has said "knee", the picture opens zoomed
+  on the knee, from a keyword table (`apps/server/src/pins/regions.ts`), with no model call.
+- **The clinic reads a location.** Under each mark the appointment page lists the named structures
+  of the shown layer, worded as a location, never as a finding (`partsUnder` in
+  `apps/web/src/atlas/Body.tsx`).
+
+### What we learned using it
+
+- **Two speeds.** In our 51 logged requests, a usual textbook name came back in 0.2 to 1.5 s with
+  named parts. Ten requests worded otherwise (the skeleton from the back, the body from the front,
+  the bones of the hand) took 8.9 to 38.4 s, and none of those answers had a named part. So v1
+  used textbook names only, and from v2 on the names come from our check, not from F13.
+- **Wording barely matters for textbook figures.** 17 of the 51 requests returned, byte for byte,
+  a file another wording had already returned ("the circulatory system", "the major veins of the
+  human body"), and a repeated request returns the same SVG.
+- **Drawings from a picture differ on every run.** A re-run of the atlas gives other drawings and
+  slightly different counts. That is why every drawing goes through the check, and a tile that
+  fails is drawn again or shown dashed.
+- **Rate limit.** At most 2 requests a second per email address. Our client
+  (`packages/partners/src/espresso/`) starts requests 550 ms apart, retries a 429 after its
+  `Retry-After`, and a 502 or 504, at most 3 attempts in all; a 422 means F13 found nothing to
+  draw in the words.
+- **What did not work.** A whole body asked for in words: slow, no names, not on the frame. The
+  photo variants did not line up with the frame. One early probe with a whole-body reference
+  picture (a screenshot of the atlas page) came back as 50 paths and no named part; it was not
+  followed up, and the atlas used tiles instead. A key works for 48 hours; since the drawings
+  are saved as files, only new drawings depend on it.
+- **Limits.** Checked against a 3D atlas only; no clinician has reviewed the drawings. One adult
+  male pose. Most of v2's muscle tiles are unchecked (front 12 of 28, back 3 of 24) and the
+  playground's vessels mostly so (hidden unless `?systems=vessels`). Nerves, lung tissue and
+  lymphatics are not in the source data. A mark names a location, not a finding.
+
+Body pictures drawn from BodyParts3D, © The Database Center for Life Science, licensed under
+[CC Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/)
+(`f13-diagram/v2/NOTICE.md`, `f13-diagram/playground/NOTICE`).
+
+### Where everything is
+
+| Path                              | What                                                                     |
+| --------------------------------- | ------------------------------------------------------------------------ |
+| `packages/partners/src/espresso/` | Our F13 client: spacing, retries, reading the parts of an SVG            |
+| `f13-diagram/v1/`                 | The textbook layers, one prompt file each, and the log of every request  |
+| `f13-diagram/v2/`                 | The body picture the app shows, its import record and how it was checked |
+| `f13-diagram/pipeline/`           | The scripts that rendered, requested, checked and stitched the atlas     |
+| `f13-diagram/playground/`         | The atlas viewer and its data, with the dataset credit                   |
 
 ## Setup from a fresh clone
 
@@ -240,28 +362,11 @@ What Aikido's code review and scans found, what we fixed and the test behind eac
 
 ## Atlas playground
 
-`/atlas/playground` on the app's own address is a stand-alone viewer of the newest body atlas:
-a layered body (surface, skeleton, muscles, organs) that shows more anatomy the further you zoom
-in, with every structure named from the dataset.
-Chips switch Skeleton, Muscles, Organs and the names (Labels), and Depth shows a few muscle
-layers underneath. No screen of the app links to it.
-
-It is drawn by F13 Espresso from renders of BodyParts3D (CC BY 4.0, credited on the page and in
-`f13-diagram/playground/NOTICE`). Every drawing was checked by a script against the 3D dataset: a
-structure keeps its name only when its drawn outline lies within 3 frame units of the dataset's
-and its centre within 2. Drawn and checked:
-
-| System            |                 Front |       Back |
-| ----------------- | --------------------: | ---------: |
-| Skeleton          | 223 of 232 structures | 200 of 217 |
-| Muscles (visible) |            178 of 213 | 157 of 168 |
-| Organs            |            141 of 160 | 108 of 149 |
-
-Limits: it is checked against a 3D atlas, not reviewed by a clinician. Drawings that did not pass
-are shown dashed and marked unchecked. Vessels are mostly unchecked and hidden (`?systems=vessels`
-shows them). Nerves, lung tissue and lymphatics are not in the source data. A mark on the body
-names a location, not a finding. The app's own body picture (`f13-diagram/v2`) still has the
-earlier muscles; the newer muscles and the organs are only in the playground so far.
+`/atlas/playground` on the app's own address is the viewer of the newest atlas (what F13 drew and
+how it was checked: [Built with F13 Espresso](#built-with-f13-espresso)). Chips switch Skeleton,
+Muscles, Organs and the names (Labels), and Depth shows a few muscle layers underneath. No screen
+of the app links to it. The app's own body picture (`f13-diagram/v2`) still has the earlier
+muscles; the newer muscles and the organs are only in the playground so far.
 
 The viewer and its data are in `f13-diagram/playground/` (`pnpm build` builds it into the web
 app's `dist/atlas/playground/`; `pnpm --filter @tellmed/atlas-playground dev` runs it alone). The
