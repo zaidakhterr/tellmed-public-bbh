@@ -20,7 +20,8 @@ medical advice, and it has not been assessed for clinical use or data-protection
 The demo clinic "Lindenpark Clinic", its doctors and staff, and the patients and reports it
 starts with are fictional. Anyone can open the demo and add to it, and anyone can read what was
 added, so please enter nothing real: use made-up symptoms and names. The sign-in link is texted to the number entered; a server
-without SMS keys, or with `SIGNIN_LINK_ON_SCREEN=true`, shows it on the screen instead.
+with `SIGNIN_LINK_ON_SCREEN=true`, or a development one without SMS keys, shows it
+on the screen as well.
 
 ### Where to look, by partner
 
@@ -233,7 +234,7 @@ its key reports "not configured" and only its own feature is off.
 | `GEMINI_API_KEY`                      | The conversation and the report ([Google AI Studio](https://aistudio.google.com/apikey)). Without it the seeded demo data and the clinic portal still work. |
 | `GRADIUM_API_KEY`                     | Voice. Without it the microphone button is disabled and the patient types.                                                                                  |
 | `DEMO_ACCOUNTS=true`                  | The Demo button on the clinic pages: sign in as any account of the demo clinic with no password. Leave it off outside a demo.                               |
-| `VONAGE_API_KEY`, `VONAGE_API_SECRET` | Texting the sign-in link. Without them the link is shown on the screen (with them too when `SIGNIN_LINK_ON_SCREEN=true`).                                   |
+| `VONAGE_API_KEY`, `VONAGE_API_SECRET` | Texting the sign-in link. Without them a development server shows the link on the screen; in production only `SIGNIN_LINK_ON_SCREEN=true` does.             |
 | `AIKIDO_BLOCK=true` or `AIKIDO_TOKEN` | Turns on the Aikido Zen runtime firewall.                                                                                                                   |
 | `ESPRESSO_API_KEY`                    | Only for drawing new body diagrams (`pnpm diagram`). The app itself reads the saved SVG files.                                                              |
 | `DB_SCHEMA`                           | The Postgres schema the tables go in. Default `public`; set another name to keep a second copy apart in the same database.                                  |
@@ -402,16 +403,16 @@ scripts that drew and checked it, with what a re-run needs, are in `f13-diagram/
 - **The emergency check can miss.** It is a bilingual phrase list plus one yes/no model call: a
   safety net for obvious cases, not a triage system.
 - **The phone number is the only factor.** With Vonage keys the sign-in link is only texted (to
-  `PUBLIC_ORIGIN`; in production without it no text is sent), and it is a bearer token for 30
+  `PUBLIC_ORIGIN`, which must be `https:` in production; without it no text is sent there), and it is a bearer token for 30
   minutes: whoever has the phone, or the text, gets a session. A session lasts until sign-out or
-  90 days without a visit, so whoever holds a signed-in phone stays signed in. Without keys, or with
-  `SIGNIN_LINK_ON_SCREEN=true`, the link is shown on the screen, so whoever types a phone number
-  gets that patient's session. A text from the live demo has reached a real phone, but delivery
+  90 days without a visit, so whoever holds a signed-in phone stays signed in. With
+  `SIGNIN_LINK_ON_SCREEN=true`, or on a development server without keys,
+  the link is shown on the screen, so whoever types a phone number gets that patient's session. A text from the live demo has reached a real phone, but delivery
   reports are not read, so a text the carrier drops goes unnoticed.
-- **The database's certificate is checked only where its CA is set.** A remote database always
-  gets TLS, and the live demo also verifies the server (`DATABASE_CA_CERT`). The provider signs
-  each instance with its own CA, so a fresh clone without the variable connects encrypted only,
-  with a warning. [docs/security.md](docs/security.md) has this and every other finding of
+- **Outside production the database's certificate is checked only where its CA is set.** A remote
+  database always gets TLS. In production the server is always verified, so a provider that signs
+  each instance with its own CA needs `DATABASE_CA_CERT` (the live demo sets it). A development
+  server without the variable connects encrypted only, with a warning. [docs/security.md](docs/security.md) has this and every other finding of
   Aikido's review and scans.
 - **Voice is the least proven part.** Its automated checks run in headless Chrome with a fake
   microphone, and the rule for when a turn ends is tested on recorded sessions. Whether a phone's
