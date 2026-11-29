@@ -7,7 +7,8 @@
       "!**/node_modules",
       "!tools/oxlint/anti-slop",
       "!apps/web/src/components/ui",
-      "!f13-diagram/*/exploration"
+      "!f13-diagram/*/exploration",
+      "!f13-diagram/playground/public"
     ]
   },
   "css": { "parser": { "tailwindDirectives": true } },

@@ -10,7 +10,7 @@
     "dev": "pnpm -r --parallel --filter './apps/*' dev",
     "dev:server": "pnpm --filter @tellmed/server dev",
     "dev:web": "pnpm --filter @tellmed/web dev",
-    "build": "pnpm -r build",
+    "build": "pnpm -r --filter '!@tellmed/atlas-playground' build && pnpm --filter @tellmed/atlas-playground build",
     "start": "pnpm --filter @tellmed/server start",
     "typecheck": "pnpm -r typecheck && tsc --noEmit",
     "check": "biome check . && oxlint",
