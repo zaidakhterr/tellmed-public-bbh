@@ -15,7 +15,7 @@ medical advice, and it has not been assessed for clinical use or data-protection
 - Clinic side: <https://tellmed.mlmaster.dev/clinic>. Press the floating **Demo** button and pick
   an account (reception, admin or one of four doctors); no password is needed.
 
-The demo clinic "Praxis am Lindenpark", its doctors and staff, and the patients and reports it
+The demo clinic "Lindenpark Clinic", its doctors and staff, and the patients and reports it
 starts with are fictional. Anyone can open the demo and add to it, and anyone can read what was
 added, so please enter nothing real: use a made-up phone number and made-up symptoms. The sign-in link is shown on the screen, so no real phone is
 needed.
@@ -48,7 +48,8 @@ Body pictures drawn from BodyParts3D, © The Database Center for Life Science, l
   conversation with a page that says to call 112. No appointment is offered.
 - **The clinic portal.** A week calendar, the list of appointments, and for each appointment a
   written summary, a structured report, the patient's own words, the transcript and the marked
-  body picture. Reports are written in the clinic's language (German for the demo clinic).
+  body picture. Reports are written in the clinic's language (English for the demo clinic; an admin can switch
+  it to German in Settings).
 - **Roles.** Reception and admin see the whole clinic; a doctor's account sees only its own
   appointments. An admin manages accounts and the clinic's settings.
 

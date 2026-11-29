@@ -26,8 +26,8 @@ doctor accounts see neither entry and get 403 from the routes.
 
 ## Driving it with verify.ts
 
-Preconditions: a ready run (`DEMO_ACCOUNTS=true`, the seed's six accounts, the clinic "Praxis am
-Lindenpark"). Language-aware: it matches handles only, so it passes with and without `--lang de`.
+Preconditions: a ready run (`DEMO_ACCOUNTS=true`, the seed's six accounts, the clinic "Lindenpark
+Clinic"). Language-aware: it matches handles only, so it passes with and without `--lang de`.
 
 - **Admin.** At 1280×900, the Demo switcher as the admin; Members and Settings in the sidebar; six
   accounts, `you` is the admin. Shots `members-wide`, `members-phone`.

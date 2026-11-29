@@ -1,12 +1,23 @@
 /**
- * `pnpm db:seed`: the fictional demo clinic `demo`, safe to run again. Rows have fixed ids, so a
- * second run finds its own rows and never touches others: existing rows are kept, while opening
- * hours, staff roles, pins and the seeded appointments are refreshed (the appointments move to
- * days around the day it runs). A seeded appointment whose slot someone else has booked since is
- * left where it was. Prints a fresh sign-in link path for each patient and the open intake's id.
+ * `pnpm db:seed`: the fictional demo clinic `demo`, in English, safe to run again. Rows have
+ * fixed ids, so a second run finds its own rows and never touches others: existing rows are kept,
+ * while opening hours, staff roles, pins, the completed intakes (facts, report, summary, turns)
+ * and the seeded appointments are refreshed (the appointments move to days around the day it
+ * runs). A seeded appointment whose slot someone else has booked since is left where it was.
+ * A database seeded before 29 Nov 2026 held a German demo; a re-run brings it to the English one
+ * (`seedRules.ts`): the clinic's name and the reception account's name move only while they are
+ * exactly what the earlier seed wrote, and the language moves from `de` on that upgrade only.
+ * Prints a fresh sign-in link path for each patient and the open intake's id.
  */
 import { closeSql, schemaName, type TransactionSql, withSql } from "@tellmed/partners/postgres";
 import { createPatientLink, hashPassword } from "../session.ts";
+import {
+  clinicOnReseed,
+  clinicSeed,
+  earlierReceptionName,
+  receptionName,
+  reseeded,
+} from "./seedRules.ts";
 
 /** Fixed ids, so a second run finds the rows it made the first time. */
 function seedId(group: number, n: number): string {
@@ -59,8 +70,20 @@ const doctors = doctorRows.map(([id, name, email, specialty, hours]) => ({
 
 /** The accounts besides the doctors': reception (the original demo login) and one admin. */
 const staffAccounts = [
-  { id: seedId(7, 1), email: staffEmail, name: "Empfang Lindenpark", role: "reception" },
-  { id: seedId(7, 2), email: "admin@demo.tellmed.example", name: "Katrin Vogel", role: "admin" },
+  {
+    id: seedId(7, 1),
+    email: staffEmail,
+    name: receptionName,
+    earlierName: earlierReceptionName,
+    role: "reception",
+  },
+  {
+    id: seedId(7, 2),
+    email: "admin@demo.tellmed.example",
+    name: "Katrin Vogel",
+    earlierName: "Katrin Vogel",
+    role: "admin",
+  },
 ];
 
 // Numbers from the range Germany keeps for fiction (030 23125 xxx).
@@ -87,28 +110,28 @@ const completedIntakes = [
     id: seedId(5, 1),
     patientId: seedId(4, 1),
     specialtyId: generalId,
-    summary: "Seit drei Tagen stechende Schmerzen im rechten Knie nach dem Joggen, Stärke 6/10.",
-    facts: { complaint: "Knieschmerzen rechts", onset: "vor 3 Tagen", severity: 6 },
+    summary: "Sharp pain in the right knee for three days, since jogging, severity 6/10.",
+    facts: { complaint: "Right knee pain", onset: "3 days ago", severity: 6 },
     report: {
-      main_complaint: "Schmerzen im rechten Knie",
-      onset_and_course: "Vor drei Tagen nach dem Joggen begonnen, seitdem gleichbleibend",
-      character: "Stechend, beim Treppensteigen stärker",
+      main_complaint: "Pain in the right knee",
+      onset_and_course: "Started three days ago after jogging, unchanged since",
+      character: "Stabbing, worse when climbing stairs",
       severity: 6,
-      better_or_worse_with: "Besser in Ruhe und mit Kühlen, schlechter beim Treppensteigen",
-      other_symptoms: "Leichte Schwellung, kein Fieber",
-      history: "Keine Vorerkrankungen am Knie",
-      medications: "Ibuprofen 400 mg bei Bedarf",
-      allergies: "Keine bekannt",
-      red_flags_mentioned: "Keine",
-      patient_quotes: ["Es sticht, wenn ich die Treppe hochgehe."],
+      better_or_worse_with: "Better at rest and with cooling, worse when climbing stairs",
+      other_symptoms: "Slight swelling, no fever",
+      history: "No previous knee problems",
+      medications: "Ibuprofen 400 mg as needed",
+      allergies: "None known",
+      red_flags_mentioned: "None",
+      patient_quotes: ["It stabs when I go up the stairs."],
     },
     turns: [
-      "Hallo, was führt Sie heute zu uns?",
-      "Mein rechtes Knie tut seit drei Tagen weh, seit dem Joggen.",
-      "Wie würden Sie den Schmerz beschreiben, und wie stark ist er von 0 bis 10?",
-      "Es sticht, wenn ich die Treppe hochgehe. So eine Sechs.",
-      "Danke. Bitte zeigen Sie mir die Stelle auf dem Körperbild.",
-      "Hier, vorne am Knie, etwas innen.",
+      "Hello, what brings you in today?",
+      "My right knee has been hurting for three days, since I went jogging.",
+      "How would you describe the pain, and how strong is it from 0 to 10?",
+      "It stabs when I go up the stairs. About a six.",
+      "Okay. Please show me the spot on the body picture.",
+      "Here, at the front of the knee, a little to the inside.",
     ],
     pins: [
       {
@@ -118,7 +141,7 @@ const completedIntakes = [
         y: 0.73,
         part: "right-patella",
         layer: "skeleton",
-        note: "Innen, vorne",
+        note: "Inner side, front",
       },
       {
         id: seedId(6, 2),
@@ -127,7 +150,7 @@ const completedIntakes = [
         y: 0.68,
         part: "right-vastus-medialis",
         layer: "muscles",
-        note: "Oberhalb des Knies",
+        note: "Above the knee",
       },
     ],
   },
@@ -135,26 +158,26 @@ const completedIntakes = [
     id: seedId(5, 2),
     patientId: seedId(4, 2),
     specialtyId: generalId,
-    summary: "Seit einer Woche Kopfschmerzen am Nachmittag und Nackenverspannung, Stärke 4/10.",
-    facts: { complaint: "Kopfschmerzen", onset: "vor einer Woche", severity: 4 },
+    summary: "Headaches every afternoon for a week, with a tense neck, severity 4/10.",
+    facts: { complaint: "Headache", onset: "a week ago", severity: 4 },
     report: {
-      main_complaint: "Kopfschmerzen und Nackenverspannung",
-      onset_and_course: "Seit etwa einer Woche, jeden Nachmittag",
-      character: "Drückend, vom Nacken zur Stirn ziehend",
+      main_complaint: "Headache and neck tension",
+      onset_and_course: "For about a week, every afternoon",
+      character: "Pressing, pulling from the neck to the forehead",
       severity: 4,
-      better_or_worse_with: "Besser nach Spaziergängen, schlechter nach langer Bildschirmarbeit",
-      other_symptoms: "Müdigkeit",
-      history: "Gelegentlich Spannungskopfschmerz",
-      medications: "Keine",
+      better_or_worse_with: "Better after walks, worse after long hours at the screen",
+      other_symptoms: "Tiredness",
+      history: "Occasional tension headaches",
+      medications: "None",
       allergies: "Penicillin",
-      red_flags_mentioned: "Keine",
-      patient_quotes: ["Nach der Arbeit am Rechner drückt es richtig."],
+      red_flags_mentioned: "None",
+      patient_quotes: ["After working at the computer it really presses."],
     },
     turns: [
-      "Hallo, was führt Sie heute zu uns?",
-      "Ich habe seit einer Woche jeden Nachmittag Kopfschmerzen.",
-      "Wo genau spüren Sie den Schmerz?",
-      "Im Nacken und dann bis zur Stirn. Nach der Arbeit am Rechner drückt es richtig.",
+      "Hello, what brings you in today?",
+      "I've had a headache every afternoon for a week.",
+      "Where exactly do you feel the pain?",
+      "In my neck and then up to my forehead. After working at the computer it really presses.",
     ],
     pins: [
       {
@@ -164,7 +187,7 @@ const completedIntakes = [
         y: 0.14,
         part: "right-descending-part-of-trapezius",
         layer: "muscles-back",
-        note: "Verspannt",
+        note: "Tense",
       },
       {
         id: seedId(6, 4),
@@ -173,7 +196,7 @@ const completedIntakes = [
         y: 0.06,
         part: "frontal-bone",
         layer: "skeleton",
-        note: "Stirn",
+        note: "Forehead",
       },
     ],
   },
@@ -181,26 +204,26 @@ const completedIntakes = [
     id: seedId(5, 11),
     patientId: seedId(4, 11),
     specialtyId: generalId,
-    summary: "Seit zehn Tagen trockener Husten, nachts schlimmer, kein Fieber, Stärke 3/10.",
-    facts: { complaint: "Husten", onset: "vor 10 Tagen", severity: 3 },
+    summary: "Dry cough for ten days, worse at night, no fever, severity 3/10.",
+    facts: { complaint: "Cough", onset: "10 days ago", severity: 3 },
     report: {
-      main_complaint: "Trockener Husten",
-      onset_and_course: "Seit etwa zehn Tagen, nachts stärker",
-      character: "Trocken, Reizhusten",
+      main_complaint: "Dry cough",
+      onset_and_course: "For about ten days, worse at night",
+      character: "Dry, tickly cough",
       severity: 3,
-      better_or_worse_with: "Besser mit warmem Tee, schlechter im Liegen",
-      other_symptoms: "Leichtes Brennen hinter dem Brustbein beim Husten",
-      history: "Nichtraucher",
-      medications: "Keine",
-      allergies: "Keine bekannt",
-      red_flags_mentioned: "Keine",
-      patient_quotes: ["Nachts huste ich mich fast wach."],
+      better_or_worse_with: "Better with warm tea, worse when lying down",
+      other_symptoms: "Slight burning behind the breastbone when coughing",
+      history: "Non-smoker",
+      medications: "None",
+      allergies: "None known",
+      red_flags_mentioned: "None",
+      patient_quotes: ["At night my coughing almost wakes me up."],
     },
     turns: [
-      "Guten Tag, was führt Sie heute zu uns?",
-      "Ich huste seit zehn Tagen, vor allem nachts.",
-      "Haben Sie dabei Fieber oder Auswurf?",
-      "Nein, kein Fieber. Nachts huste ich mich fast wach.",
+      "Good day, what brings you in today?",
+      "I've been coughing for ten days, mostly at night.",
+      "Do you have a fever, or are you coughing anything up?",
+      "No, no fever. At night my coughing almost wakes me up.",
     ],
     pins: [
       {
@@ -210,7 +233,7 @@ const completedIntakes = [
         y: 0.235,
         part: "body-of-sternum",
         layer: "skeleton",
-        note: "Brennt beim Husten",
+        note: "Burns when coughing",
       },
     ],
   },
@@ -218,26 +241,26 @@ const completedIntakes = [
     id: seedId(5, 12),
     patientId: seedId(4, 15),
     specialtyId: seedId(2, 3),
-    summary: "Seit zwei Wochen gelegentliches Herzstolpern in Ruhe, keine Brustschmerzen.",
-    facts: { complaint: "Herzstolpern", onset: "vor zwei Wochen", severity: 2 },
+    summary: "Occasional skipped heartbeats at rest for two weeks, no chest pain.",
+    facts: { complaint: "Skipped heartbeats", onset: "two weeks ago", severity: 2 },
     report: {
-      main_complaint: "Herzstolpern",
-      onset_and_course: "Seit zwei Wochen, mehrmals am Tag für einige Sekunden",
-      character: "Kurzes Aussetzen, dann ein kräftiger Schlag",
+      main_complaint: "Skipped heartbeats",
+      onset_and_course: "For two weeks, several times a day for a few seconds",
+      character: "A brief pause, then a strong beat",
       severity: 2,
-      better_or_worse_with: "Schlechter nach Kaffee, besser bei Bewegung",
-      other_symptoms: "Keine Atemnot, kein Schwindel",
-      history: "Bluthochdruck, gut eingestellt",
-      medications: "Ramipril 5 mg morgens",
-      allergies: "Keine bekannt",
-      red_flags_mentioned: "Keine",
-      patient_quotes: ["Es fühlt sich an, als würde das Herz kurz aussetzen."],
+      better_or_worse_with: "Worse after coffee, better when moving",
+      other_symptoms: "No shortness of breath, no dizziness",
+      history: "High blood pressure, well controlled",
+      medications: "Ramipril 5 mg in the morning",
+      allergies: "None known",
+      red_flags_mentioned: "None",
+      patient_quotes: ["It feels as if my heart stops for a moment."],
     },
     turns: [
-      "Guten Tag, was führt Sie heute zu uns?",
-      "Mein Herz stolpert seit zwei Wochen ab und zu.",
-      "Haben Sie dabei Schmerzen in der Brust oder Atemnot?",
-      "Nein. Es fühlt sich an, als würde das Herz kurz aussetzen.",
+      "Good day, what brings you in today?",
+      "For two weeks my heart has been skipping a beat now and then.",
+      "Do you have any chest pain or shortness of breath with it?",
+      "No. It feels as if my heart stops for a moment.",
     ],
     pins: [
       {
@@ -247,7 +270,7 @@ const completedIntakes = [
         y: 0.235,
         part: "left-sternocostal-part-of-pectoralis-major",
         layer: "muscles",
-        note: "Links in der Brust",
+        note: "Left side of the chest",
       },
     ],
   },
@@ -255,26 +278,26 @@ const completedIntakes = [
     id: seedId(5, 13),
     patientId: seedId(4, 14),
     specialtyId: generalId,
-    summary: "Seit drei Tagen Halsschmerzen beim Schlucken und leichtes Fieber, Stärke 5/10.",
-    facts: { complaint: "Halsschmerzen", onset: "vor 3 Tagen", severity: 5 },
+    summary: "Sore throat when swallowing and a mild fever for three days, severity 5/10.",
+    facts: { complaint: "Sore throat", onset: "3 days ago", severity: 5 },
     report: {
-      main_complaint: "Halsschmerzen beim Schlucken",
-      onset_and_course: "Seit drei Tagen, langsam stärker",
-      character: "Kratzend, brennend beim Schlucken",
+      main_complaint: "Sore throat when swallowing",
+      onset_and_course: "For three days, slowly getting worse",
+      character: "Scratchy, burning when swallowing",
       severity: 5,
-      better_or_worse_with: "Besser mit Lutschtabletten, schlechter morgens",
-      other_symptoms: "Temperatur bis 38,2 °C, müde",
-      history: "Keine",
-      medications: "Paracetamol 500 mg bei Bedarf",
+      better_or_worse_with: "Better with throat lozenges, worse in the morning",
+      other_symptoms: "Temperature up to 38.2 °C, tired",
+      history: "None",
+      medications: "Paracetamol 500 mg as needed",
       allergies: "Pollen",
-      red_flags_mentioned: "Keine",
-      patient_quotes: ["Schlucken tut richtig weh."],
+      red_flags_mentioned: "None",
+      patient_quotes: ["Swallowing really hurts."],
     },
     turns: [
-      "Hallo, was führt Sie heute zu uns?",
-      "Ich habe seit drei Tagen Halsschmerzen und etwas Fieber.",
-      "Wie stark sind die Schmerzen von 0 bis 10?",
-      "Ungefähr eine Fünf. Schlucken tut richtig weh.",
+      "Hello, what brings you in today?",
+      "I've had a sore throat and a bit of a fever for three days.",
+      "How strong is the pain from 0 to 10?",
+      "About a five. Swallowing really hurts.",
     ],
     pins: [
       {
@@ -284,7 +307,7 @@ const completedIntakes = [
         y: 0.13,
         part: "fourth-cervical-vertebra",
         layer: "skeleton",
-        note: "Hals, beim Schlucken",
+        note: "Throat, when swallowing",
       },
     ],
   },
@@ -292,26 +315,26 @@ const completedIntakes = [
     id: seedId(5, 14),
     patientId: seedId(4, 17),
     specialtyId: seedId(2, 2),
-    summary: "Seit einer Woche Schmerzen im unteren Rücken nach dem Umzug, Stärke 7/10.",
-    facts: { complaint: "Rückenschmerzen", onset: "vor einer Woche", severity: 7 },
+    summary: "Lower back pain for a week since moving house, severity 7/10.",
+    facts: { complaint: "Back pain", onset: "a week ago", severity: 7 },
     report: {
-      main_complaint: "Schmerzen im unteren Rücken",
-      onset_and_course: "Seit einer Woche, nach schwerem Heben beim Umzug",
-      character: "Ziehend, beim Bücken stechend",
+      main_complaint: "Lower back pain",
+      onset_and_course: "For a week, after heavy lifting while moving house",
+      character: "Dragging, stabbing when bending over",
       severity: 7,
-      better_or_worse_with: "Besser mit Wärme, schlechter nach langem Sitzen",
-      other_symptoms: "Keine Taubheit in den Beinen",
-      history: "Vor drei Jahren ähnliche Beschwerden",
-      medications: "Ibuprofen 600 mg zweimal täglich",
-      allergies: "Keine bekannt",
-      red_flags_mentioned: "Keine",
-      patient_quotes: ["Beim Bücken schießt es richtig rein."],
+      better_or_worse_with: "Better with heat, worse after sitting for a long time",
+      other_symptoms: "No numbness in the legs",
+      history: "Similar complaints three years ago",
+      medications: "Ibuprofen 600 mg twice a day",
+      allergies: "None known",
+      red_flags_mentioned: "None",
+      patient_quotes: ["When I bend over it really shoots in."],
     },
     turns: [
-      "Guten Tag, was führt Sie heute zu uns?",
-      "Mein unterer Rücken tut seit dem Umzug weh.",
-      "Strahlt der Schmerz in die Beine aus, oder sind sie taub?",
-      "Nein, nur im Rücken. Beim Bücken schießt es richtig rein.",
+      "Good day, what brings you in today?",
+      "My lower back has been hurting since I moved house.",
+      "Does the pain spread into your legs, or are they numb?",
+      "No, only in my back. When I bend over it really shoots in.",
     ],
     pins: [
       {
@@ -321,7 +344,7 @@ const completedIntakes = [
         y: 0.4,
         part: "fourth-lumbar-vertebra",
         layer: "skeleton-back",
-        note: "Unten, beidseits",
+        note: "Low, on both sides",
       },
     ],
   },
@@ -376,12 +399,41 @@ const seededAppointments: SeededAppointment[] = appointmentRows.map(
 const openIntakeId = seedId(5, 3);
 const openPatient = { id: seedId(4, 3), name: "Sara Yilmaz" };
 
-async function seedClinic(sql: TransactionSql): Promise<void> {
+/** Whether this database still holds the earlier, German seed: its seeded intakes are German. */
+async function holdsGermanSeed(sql: TransactionSql): Promise<boolean> {
+  const ids = completedIntakes.map((i) => i.id);
+  const german = await sql`
+    select 1 from intakes where id = any(${ids}::uuid[]) and language = 'de' limit 1
+  `;
+
+  return german.length > 0;
+}
+
+async function seedClinic(sql: TransactionSql, upgrading: boolean): Promise<void> {
   await sql`
     insert into clinics (id, slug, name, timezone, language, phone)
-    values (${clinicId}, 'demo', 'Praxis am Lindenpark', 'Europe/Berlin', 'de', '+493023125000')
+    values (${clinicId}, 'demo', ${clinicSeed.name}, 'Europe/Berlin', ${clinicSeed.language},
+            '+493023125000')
     on conflict do nothing
   `;
+
+  // An admin's name and language stay; the earlier seed's German ones move (seedRules.ts).
+  const [current] = await sql<{ name: string; language: string }[]>`
+    select name, language from clinics where id = ${clinicId}
+  `;
+
+  if (current) {
+    const next = clinicOnReseed(current, upgrading);
+
+    if (next.name !== current.name || next.language !== current.language) {
+      await sql`
+        update clinics set name = ${next.name}, language = ${next.language} where id = ${clinicId}
+      `;
+      console.log(
+        `clinic demo: ${JSON.stringify(current)} -> ${JSON.stringify(next)} (the earlier seed's)`,
+      );
+    }
+  }
 
   for (const s of specialties) {
     await sql`
@@ -418,7 +470,8 @@ async function seedClinic(sql: TransactionSql): Promise<void> {
 
 /**
  * Reception, an admin and one account per doctor, all with the demo password. A re-run sets
- * the name, role and doctor again but keeps the password an account already has.
+ * the role and doctor again but keeps the password an account already has; a name moves only
+ * from exactly what the earlier seed wrote ("Empfang Lindenpark" becomes "Lindenpark Reception").
  */
 async function seedStaff(sql: TransactionSql): Promise<void> {
   const passwordHash = await hashPassword(process.env.SEED_STAFF_PASSWORD || "tellmed-demo");
@@ -429,15 +482,24 @@ async function seedStaff(sql: TransactionSql): Promise<void> {
       id: seedId(7, 11 + index),
       email: d.email,
       name: d.name,
+      earlierName: d.name,
       role: "doctor",
       doctorId: d.id,
     })),
   ];
 
+  const ids = accounts.map((a) => a.id);
+  const stored = await sql<{ id: string; name: string }[]>`
+    select id::text, name from staff where id = any(${ids}::uuid[])
+  `;
+
   for (const a of accounts) {
+    const current = stored.find((s) => s.id === a.id)?.name;
+    const name = current === undefined ? a.name : reseeded(current, a.earlierName, a.name);
+
     await sql`
       insert into staff (id, clinic_id, email, password_hash, name, role, doctor_id)
-      values (${a.id}, ${clinicId}, ${a.email}, ${passwordHash}, ${a.name}, ${a.role}, ${a.doctorId})
+      values (${a.id}, ${clinicId}, ${a.email}, ${passwordHash}, ${name}, ${a.role}, ${a.doctorId})
       on conflict (id) do update set name = excluded.name, role = excluded.role,
         doctor_id = excluded.doctor_id
     `;
@@ -445,27 +507,41 @@ async function seedStaff(sql: TransactionSql): Promise<void> {
 }
 
 async function seedPatients(sql: TransactionSql): Promise<void> {
+  const patientIds = [...patients, ...calendarPatients].map((p) => p.id);
+
   for (const p of [...patients, ...calendarPatients]) {
     await sql`
       insert into patients (id, clinic_id, phone, name, date_of_birth, language)
-      values (${p.id}, ${clinicId}, ${p.phone}, ${p.name}, ${p.born}, 'de')
+      values (${p.id}, ${clinicId}, ${p.phone}, ${p.name}, ${p.born}, 'en')
       on conflict do nothing
     `;
   }
 
+  // The earlier seed made its patients German.
+  await sql`update patients set language = 'en' where id = any(${patientIds}::uuid[]) and language = 'de'`;
+
   for (const i of completedIntakes) {
-    const inserted = await sql`
+    // A re-run writes the seeded intake again (an earlier seed's was German); status, specialty
+    // and the time it was completed stay.
+    await sql`
       insert into intakes (id, clinic_id, patient_id, status, language, facts, report, summary,
                            specialty_id, completed_at)
-      values (${i.id}, ${clinicId}, ${i.patientId}, 'completed', 'de', ${sql.json(i.facts)},
+      values (${i.id}, ${clinicId}, ${i.patientId}, 'completed', 'en', ${sql.json(i.facts)},
               ${sql.json(i.report)}, ${i.summary}, ${i.specialtyId}, now())
-      on conflict do nothing
-      returning id
+      on conflict (id) do update set language = excluded.language, facts = excluded.facts,
+        report = excluded.report, summary = excluded.summary
+      where intakes.clinic_id = excluded.clinic_id
     `;
 
-    // Turns have no fixed id: add them only with a new intake.
-    if (inserted.length > 0) {
-      // Turns alternate, agent first.
+    // Turns have no fixed id: when they differ from the seed's, they are replaced in order
+    // (read by id), agent first.
+    const stored = await sql<{ text: string }[]>`
+      select text from intake_turns where intake_id = ${i.id} order by id
+    `;
+
+    if (stored.map((t) => t.text).join("\n") !== i.turns.join("\n")) {
+      await sql`delete from intake_turns where intake_id = ${i.id}`;
+
       for (const [index, text] of i.turns.entries()) {
         const role = index % 2 === 0 ? "agent" : "patient";
 
@@ -487,8 +563,15 @@ async function seedPatients(sql: TransactionSql): Promise<void> {
 
   await sql`
     insert into intakes (id, clinic_id, patient_id, language)
-    values (${openIntakeId}, ${clinicId}, ${openPatient.id}, 'de')
+    values (${openIntakeId}, ${clinicId}, ${openPatient.id}, 'en')
     on conflict do nothing
+  `;
+
+  // The earlier seed's open intake was German; once someone has talked in it, it is theirs.
+  await sql`
+    update intakes set language = 'en'
+    where id = ${openIntakeId} and status = 'open' and language = 'de'
+      and not exists (select 1 from intake_turns where intake_id = ${openIntakeId})
   `;
 
   const [today] = await sql<{ day: string }[]>`
@@ -580,7 +663,7 @@ async function placeAppointment(
 if (import.meta.main) {
   await withSql((sql) =>
     sql.begin(async (tx) => {
-      await seedClinic(tx);
+      await seedClinic(tx, await holdsGermanSeed(tx));
       await seedPatients(tx);
     }),
   );

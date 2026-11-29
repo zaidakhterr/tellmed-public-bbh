@@ -367,7 +367,10 @@ being an admin meanwhile is 403 `not_admin`; a doctor account needs a free docto
 (`clinic/access.ts`): admin and reception the whole clinic, a doctor's account only its own
 appointments. `pnpm db:seed` leaves the clinic's name and language as an admin set them, resets
 the seeded accounts' role and doctor and brings back a removed seeded account; it fails while
-another account holds a seeded account's email.
+another account holds a seeded account's email. The one exception is the earlier German seed
+(`db/seedRules.ts`, pure and tested): a name still exactly "Praxis am Lindenpark" becomes
+"Lindenpark Clinic", the reception account's "Empfang Lindenpark" becomes "Lindenpark Reception",
+and the language moves from `de` to `en` on the run that finds the seeded intakes still German.
 
 **Demo account switcher** (`clinic/DemoSwitcher.tsx`, `apps/server/src/clinic/demo.ts`): with
 `DEMO_ACCOUNTS=true` a floating "Demo" button on every clinic page, the sign-in page included,
@@ -612,18 +615,21 @@ back depends on the final `action` (offered times and emergencies can't). Later 
   `.env`.
 - `pnpm smoke`: run after changing any key. Partners without keys show as "not configured".
 - `pnpm db:migrate`: applies `apps/server/src/db/migrations/*.sql` in name order, once each
-  (recorded in a `migrations` table). `pnpm db:seed`: the fictional clinic `demo`, safe to run
-  again; prints a fresh sign-in link path per patient (`/api/patient/link/<token>`) and the open
+  (recorded in a `migrations` table). `pnpm db:seed`: the fictional clinic `demo` ("Lindenpark
+  Clinic", reports in English, every seeded conversation, report, summary, quote and pin note in
+  English), safe to run again; prints a fresh sign-in link path per patient (`/api/patient/link/<token>`) and the open
   intake's id. Doctors work 08:00 to 18:00 on weekdays (Dr. Brandt also 09:00 to 13:00 at the
   weekend); a re-run updates the hours already there. It places about fifteen appointments from
   three days before the day it runs to nine days after (moved on a re-run; a day the doctor doesn't
   work moves to the next one that fits, and a slot someone else has booked since is left alone);
-  six of them have completed intakes with reports. Rows have fixed ids and the seed never touches
-  rows it didn't create. `pnpm db:list`: the appointments with doctor, patient and time.
+  six of them have completed intakes with reports. A re-run writes those intakes again (facts,
+  report, summary; the turns when they differ), which brings a database seeded with the earlier
+  German demo to the English one. Rows have fixed ids and the seed never touches rows it didn't
+  create. `pnpm db:list`: the appointments with doctor, patient and time.
 - `DB_SCHEMA` (default `public`) names the Postgres schema all three use, and every `withSql`
   connection sets `search_path` to it, so SQL never names a schema. Parallel work uses its own
   schema (`t<N>`); `public` holds the demo data.
-- Seeded report keys (the completed intakes; values in German): `main_complaint`,
+- Seeded report keys (the completed intakes; values in English): `main_complaint`,
   `onset_and_course`, `character`, `severity` (0 to 10), `better_or_worse_with`, `other_symptoms`,
   `history`, `medications`, `allergies`, `red_flags_mentioned`, `patient_quotes` (string array).
   Seeded pins sit on v2 structures with v2 ids (`right-patella`/`skeleton`,
