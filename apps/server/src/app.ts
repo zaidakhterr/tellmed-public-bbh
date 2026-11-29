@@ -47,13 +47,14 @@ export const app = new Hono()
     }
   })
   // Requests another site's page starts are refused (guard/crossSite.ts), then the limits per
-  // address (guard/rateLimit.ts, by method and path). Both before any route, so a refusal costs
-  // no database call.
+  // address (guard/rateLimit.ts, by method and path), then the body limit, so a refused
+  // oversized request still counts against its address. All before any route, so a refusal
+  // costs no database call.
   .use("/api/*", crossSiteGuard)
+  .use("/api/*", addressLimits)
   // The largest real body is a full set of body marks, about 400 KB; a bigger one is refused
   // before it is read whole.
   .use("/api/*", bodyLimit({ maxSize: maxBodyBytes, onError: (c) => c.json(tooLarge, 413) }))
-  .use("/api/*", addressLimits)
   .get("/api/health", (c) => c.json({ ok: true, partners: partnerStatus() }))
   .route("/api/patient", patient)
   .route("/api/intake", intake)
