@@ -4,7 +4,7 @@ import { Link, Route, Routes, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
-import { api } from "../api.ts";
+import { api, onStaffSessionLost } from "../api.ts";
 import { useStrings } from "../i18n/index.ts";
 import { Appointments } from "./Appointments.tsx";
 import { AppointmentView } from "./AppointmentView.tsx";
@@ -87,6 +87,11 @@ function Portal() {
     setSession({ state: "signed-out" });
     toast(sessionEnded, { id: "session-ended" });
   }, [sessionEnded]);
+
+  // Every clinic request passes through the API client, which reports a 401 here (api.ts).
+  const signedIn = session.state === "in";
+
+  useEffect(() => (signedIn ? onStaffSessionLost(lost) : undefined), [signedIn, lost]);
 
   const current = session.state === "in" ? session.staff.id : undefined;
   const demo = <DemoSwitcher current={current} onSignedIn={switched} />;
