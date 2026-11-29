@@ -3,6 +3,7 @@ import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { inlineScriptHashes } from "./csp.ts";
 import { crossSiteGuard } from "./guard/crossSiteGuard.ts";
+import { addressLimits } from "./guard/limits.ts";
 import { printRedacted } from "./logRedact.ts";
 import { booking } from "./routes/booking.ts";
 import { clinic } from "./routes/clinic.ts";
@@ -32,9 +33,11 @@ export const app = new Hono()
 
     for (const [name, value] of sent) c.header(name, value);
   })
-  // Requests another site's page starts are refused (guard/crossSite.ts), before any route, so a
-  // refusal costs no database call.
+  // Requests another site's page starts are refused (guard/crossSite.ts), then the limits per
+  // address (guard/rateLimit.ts, by method and path). Both before any route, so a refusal costs
+  // no database call.
   .use("/api/*", crossSiteGuard)
+  .use("/api/*", addressLimits)
   .get("/api/health", (c) => c.json({ ok: true, partners: partnerStatus() }))
   .route("/api/patient", patient)
   .route("/api/intake", intake)
