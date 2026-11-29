@@ -3,18 +3,25 @@
  * fitting a layer to the body frame, and writing the manifest's source. Nothing
  * here calls F13; `scripts/diagram.ts` does that.
  */
-import { readdir, readFile } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { readdir } from "node:fs/promises";
+import { join } from "node:path";
 import { espresso } from "@tellmed/partners";
 import { z } from "zod";
+import { checkedVersion, inside, readInside, readLimited, versionFolderIn } from "./paths.ts";
 
 /** The diagram version the generator writes. The app names its own in apps/web/src/atlas/manifest.ts. */
 export const diagramVersion = "v2";
 
 export const repoRoot = join(import.meta.dirname, "..", "..");
 
+/** The version's folder by its text; the version name is checked first (`v` and a number). */
 export function diagramFolder(version: string) {
-  return join(repoRoot, "f13-diagram", version);
+  return join(repoRoot, "f13-diagram", checkedVersion(version));
+}
+
+/** The version's folder, also refused when a symlink takes it outside f13-diagram/. */
+export function versionFolder(version: string): Promise<string> {
+  return versionFolderIn(join(repoRoot, "f13-diagram"), version);
 }
 
 const prompt = z.object({
@@ -65,17 +72,17 @@ export const frameSchema = z.object({
 export type Frame = z.infer<typeof frameSchema>;
 
 export async function loadFrame(folder: string): Promise<Frame> {
-  return frameSchema.parse(JSON.parse(await readFile(join(folder, "frame.json"), "utf8")));
+  return frameSchema.parse(JSON.parse(await readInside(folder, "frame.json")));
 }
 
 export async function loadPrompts(folder: string): Promise<Prompt[]> {
-  const files = (await readdir(join(folder, "prompts"))).toSorted();
+  const files = (await readdir(await inside(folder, "prompts"))).toSorted();
   const prompts: Prompt[] = [];
 
   for (const file of files) {
     if (!file.endsWith(".json")) continue;
 
-    const parsed = prompt.parse(JSON.parse(await readFile(join(folder, "prompts", file), "utf8")));
+    const parsed = prompt.parse(JSON.parse(await readInside(folder, join("prompts", file))));
 
     if (`${parsed.id}.json` !== file) throw new Error(`${file}: its id is "${parsed.id}"`);
 
@@ -117,21 +124,15 @@ function pictureType(bytes: Buffer) {
 export async function loadReference(folder: string, entry: Prompt) {
   if (!entry.reference) return null;
 
-  const path = resolve(folder, entry.reference);
+  // Inside the version folder (symlinks resolved), and its size checked before it is read.
+  const bytes = await readLimited(folder, entry.reference, referenceLimit).catch((error: Error) => {
+    throw new Error(`${entry.id}: reference ${error.message}`);
+  });
 
-  if (relative(folder, path).startsWith("..")) {
-    throw new Error(`${entry.id}: reference ${entry.reference} is outside ${folder}`);
-  }
-
-  const bytes = await readFile(path);
   const type = pictureType(bytes);
 
   if (!type)
     throw new Error(`${entry.id}: reference ${entry.reference} is not a PNG, JPEG or WebP`);
-
-  if (bytes.byteLength > referenceLimit) {
-    throw new Error(`${entry.id}: reference ${entry.reference} is over 5 MB`);
-  }
 
   return { path: entry.reference, type, bytes };
 }

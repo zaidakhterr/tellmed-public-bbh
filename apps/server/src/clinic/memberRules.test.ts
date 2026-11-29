@@ -3,10 +3,12 @@ import { test } from "node:test";
 import type { StaffRole } from "../db/sessions.ts";
 import {
   type ClinicAccounts,
+  emailOutcome,
   type MemberChange,
   type MemberOutcome,
   type MemberRefusal,
   nextMember,
+  refuseAdd,
 } from "./memberRules.ts";
 
 const admin = "a0000000-0000-4000-8000-000000000001";
@@ -61,4 +63,24 @@ test("every transition of a staff account", () => {
   for (const [actor, target, change, clinic, outcome] of table) {
     assert.deepEqual(nextMember(actor, target, change, clinic), outcome);
   }
+});
+
+const ownClinic = "c0000000-0000-4000-8000-000000000001";
+const otherClinic = "c0000000-0000-4000-8000-000000000002";
+
+test("a new account's email: free is created, own clinic's is refused, another's is pretended", () => {
+  const cases: [string | null, string][] = [
+    [null, "create"],
+    [ownClinic, "email_taken"],
+    [otherClinic, "pretend"],
+  ];
+
+  for (const [holder, outcome] of cases) assert.equal(emailOutcome(ownClinic, holder), outcome);
+});
+
+test("adding an account: only an admin of the clinic at that moment", () => {
+  assert.equal(refuseAdd(admin, [admin, second]), undefined);
+  // Demoted or removed between the request's role check and the insert.
+  assert.equal(refuseAdd(member, [admin, second]), "not_admin");
+  assert.equal(refuseAdd(admin, []), "not_admin");
 });

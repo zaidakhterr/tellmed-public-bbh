@@ -9,6 +9,7 @@ import { api } from "../api.ts";
 import { type Language, useLanguage, useStrings } from "../i18n/index.ts";
 import { DoctorChips } from "./DoctorChips.tsx";
 import { type DoctorFilter, fromPortal, type Practice, shown, toneOf } from "./doctors.ts";
+import { refusalOf } from "./poll.ts";
 import { strings } from "./strings.ts";
 import { usePoll } from "./usePoll.ts";
 import { useWide } from "./useWide.ts";
@@ -111,7 +112,7 @@ export function Calendar({
   const week = usePoll<Week>(async () => {
     const response = await api.clinic.calendar.$get({ query: { from: monday, days: "7" } });
 
-    return response.status === 200 ? response.json() : "failed";
+    return response.status === 200 ? response.json() : refusalOf(response.status);
   }, monday);
 
   // The opening hours the grid last showed, for the moment another week is loading.

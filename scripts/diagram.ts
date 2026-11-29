@@ -23,14 +23,13 @@
  * does not fit that template. Nothing is written unless every redrawn layer fits.
  */
 import { execFileSync } from "node:child_process";
-import { access, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { access, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
 import { espresso } from "@tellmed/partners";
 import { z } from "zod";
 import {
-  diagramFolder,
   diagramVersion,
   type FigureEntry,
   figureEntry,
@@ -44,7 +43,9 @@ import {
   photoFile,
   repoRoot,
   svgPath,
+  versionFolder,
 } from "./diagram/lib.ts";
+import { inside, outputInside, readInside, writeInside } from "./diagram/paths.ts";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -55,7 +56,8 @@ const { values, positionals } = parseArgs({
   },
 });
 
-const folder = diagramFolder(values.version);
+// The version is checked (v and a number) and its folder must stay in f13-diagram/.
+const folder = await versionFolder(values.version);
 const frame = await loadFrame(folder);
 const prompts = await loadPrompts(folder);
 const known = new Set(prompts.map((entry) => entry.id));
@@ -73,7 +75,7 @@ const previous = z.object({
 });
 
 async function lastRun() {
-  const path = join(folder, "manifest.ts");
+  const path = await inside(folder, "manifest.ts");
 
   const exists = await access(path).then(
     () => true,
@@ -141,7 +143,7 @@ if (!values["dry-run"] && !values.offline) {
 }
 
 async function savedSvg(entry: Prompt) {
-  return drawn.get(entry.id)?.svg ?? readFile(join(folder, svgPath(entry)), "utf8");
+  return drawn.get(entry.id)?.svg ?? readInside(folder, svgPath(entry));
 }
 
 const layers: LayerEntry[] = [];
@@ -181,31 +183,29 @@ if (values["dry-run"]) {
 
     if (!picture) continue;
 
-    await mkdir(join(folder, entry.kind === "layer" ? "svg" : "figures"), { recursive: true });
-    await writeFile(join(folder, svgPath(entry)), picture.svg);
+    // Every file written stays in the version folder, symlinks resolved.
+    await writeInside(folder, svgPath(entry), picture.svg);
 
     const photo = photoFile(entry);
 
     if (photo && picture.photo) {
       const png = join(scratch, `${entry.id}.png`);
 
-      await mkdir(join(folder, "photo"), { recursive: true });
+      const target = await outputInside(folder, join("photo", photo));
+
       await writeFile(png, Buffer.from(picture.photo, "base64"));
-      execFileSync("magick", [
-        png,
-        "-resize",
-        "900x",
-        "-quality",
-        "82",
-        join(folder, "photo", photo),
-      ]);
+      execFileSync("magick", [png, "-resize", "900x", "-quality", "82", target]);
     }
   }
 
   const generatedAt = drawn.size > 0 ? new Date().toISOString() : last.generatedAt;
-  const manifest = join(folder, "manifest.ts");
 
-  await writeFile(manifest, manifestSource(frame, layers, figures, generatedAt));
+  const manifest = await writeInside(
+    folder,
+    "manifest.ts",
+    manifestSource(frame, layers, figures, generatedAt),
+  );
+
   execFileSync("pnpm", ["exec", "biome", "format", "--write", manifest], { stdio: "ignore" });
   console.log(
     `wrote ${drawn.size} drawings and manifest.ts (${layers.length} layers, ${figures.length} figures) in ${relative(repoRoot, folder)}`,

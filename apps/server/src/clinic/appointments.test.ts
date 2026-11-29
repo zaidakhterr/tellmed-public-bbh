@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFacts, readReport } from "./appointments.ts";
+import { appointmentTables, readFacts, readReport } from "./appointments.ts";
 
 test("a report's missing, null or empty fields come out absent, never as 0 or 'null'", () => {
   const report = readReport({ severity: null, main_complaint: null, allergies: "" });
@@ -27,4 +27,21 @@ test("facts become display strings", () => {
     severity: "6",
     where: '["rechts"]',
   });
+});
+
+test("every join from an appointment names the appointment's clinic in the SQL", () => {
+  const joins = appointmentTables
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line.startsWith("join") || line.startsWith("left join"));
+
+  assert.equal(joins.length, 4);
+
+  for (const join of joins) {
+    const clinicJoin = join.startsWith("join clinics");
+
+    assert.ok(clinicJoin || join.includes(".clinic_id = a.clinic_id"), join);
+  }
+
+  assert.match(appointmentTables, /i\.patient_id = a\.patient_id/);
 });

@@ -16,7 +16,8 @@ read-only, zoomed on them, with the region named.
   row in `intake_pins` or `intake_strokes`; zoomed in, it pans the picture.
 - `old-line` a line the intake already has (put through the API) shows after a reload
   (`path[data-stroke]`).
-- `pin-staff` staff of the clinic read the pins (200) and cannot change them (`PUT` 403); the
+- `pin-staff` staff reach an intake only through an appointment: an unbooked one answers 404;
+  booked, staff of the clinic read the pins (200) and cannot change them (`PUT` 403); the
   read-only view lists the line under the marks (`[data-under-line]`).
 - `marked-region` the read-only view opens zoomed (`data-zoom` above 1) and names the region
   (`data-marked-region`).
@@ -41,7 +42,9 @@ Preconditions: a ready run; the seed's open intake (`ctx.run.openIntakeId`, Sara
   in and drag again: the picture's transform moved, nothing stored. Shot `dragged`.
 - **Old line.** A circle round the right knee is added through `PUT /api/pins` (the editor can't
   draw); after a reload the counts match and a `path[data-stroke]` is drawn. Shot `reloaded`.
-- **Staff.** Clear cookies, `ctx.signInStaff()`; `GET /api/pins/<id>` 200, `PUT` 403; the
+- **Staff.** Clear cookies, `ctx.signInStaff()`; a fresh intake of Sara's with no appointment
+  answers 404 (and is deleted again). The open intake gets an appointment 45 days out for the
+  step (removed in `finally`): `GET /api/pins/<id>` 200, `PUT` 403; the
   read-only page shows the pin and the line, zoomed, with `data-marked-region` and a
   `[data-under-line]` entry. Shot `read-only`.
 - **Clear.** Back as Sara on the front, Clear: no front row in `intake_pins` or `intake_strokes`,

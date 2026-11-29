@@ -364,6 +364,14 @@ export default async function clinicAdmin(ctx: DriveContext) {
     });
 
     await ctx.step("the admin makes the member an admin in the row", async () => {
+      // The member's own session, kept from its sign-in: the role is read on every request.
+      const asMember = (path: string) =>
+        fetch(`${ctx.web}${path}`, { headers: { cookie: `tm_staff=${memberCookie}` } });
+      const before = await asMember("/api/clinic/members");
+
+      ctx.record("memberSessionBefore", before.status);
+      ctx.expect(before.status === 403, `as a doctor the session gets 403, got ${before.status}`);
+
       const saved = page.waitForResponse((r) => r.request().method() === "PATCH");
 
       await row(memberId ?? "")
@@ -388,6 +396,12 @@ export default async function clinicAdmin(ctx: DriveContext) {
         stored?.role === "admin" && stored.doctorId === null,
         "the row is admin now, with no doctor link",
       );
+      const after = await asMember("/api/clinic/members");
+      const me = await (await asMember("/api/clinic/me")).json();
+
+      ctx.record("memberSessionAfter", { members: after.status, role: me?.role });
+      ctx.expect(after.status === 200, `the same session gets Members now, got ${after.status}`);
+      ctx.expect(me?.role === "admin", "and /me says admin");
       await ctx.shot("member-promoted");
     });
 
@@ -434,6 +448,39 @@ export default async function clinicAdmin(ctx: DriveContext) {
         other?.id,
       );
 
+      // Adding an account with the other clinic's email looks like a success and creates
+      // nothing: the admin can't tell which addresses another clinic uses.
+      const otherEmail = `staff-r11-${tag}@other.tellmed.example`;
+      const added = await ctx.api("/api/clinic/members", "POST", {
+        name: "Probe",
+        email: otherEmail.toUpperCase(),
+        role: "reception",
+      });
+      const holders = await ctx.query<{ clinicId: string }>(
+        `select clinic_id::text as "clinicId" from staff where email = $1`,
+        otherEmail,
+      );
+      const listAfter = await ctx.api("/api/clinic/members");
+
+      ctx.record("otherEmail", { status: added.status, body: added.body, holders });
+      ctx.expect(added.status === 201, `another clinic's email answers 201, got ${added.status}`);
+      ctx.expect(
+        /^[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}$/.test(added.body?.password),
+        "with a first password, as a new account",
+      );
+      ctx.expect(
+        added.body?.member?.email === otherEmail && added.body?.member?.role === "reception",
+        "and the member as sent",
+      );
+      ctx.expect(
+        holders.length === 1 && holders[0]?.clinicId === clinic?.id,
+        "nothing was created: the email is still only the other clinic's",
+      );
+      ctx.expect(
+        listAfter.body?.members?.length === list.body?.members?.length,
+        "the clinic's list is unchanged",
+      );
+
       ctx.record("otherClinic", { change: change.status, remove: remove.status, still });
       ctx.expect(change.status === 404 && remove.status === 404, "404 for another clinic's id");
       ctx.expect(still?.role === "reception", "the other clinic's row is unchanged");
@@ -450,6 +497,28 @@ export default async function clinicAdmin(ctx: DriveContext) {
           "select count(*)::int as n from staff_sessions where staff_id = $1",
           memberId,
         );
+
+        // The member's calendar stays open in a second browser while the admin removes it.
+        const watcher = await ctx.context.browser()?.newContext({
+          viewport: { width: 1280, height: 900 },
+        });
+
+        if (!watcher) throw new Error("no second browser context");
+
+        await watcher.addCookies([{ name: "tm_staff", value: memberCookie ?? "", url: ctx.web }]);
+
+        const memberPage = await watcher.newPage();
+
+        await memberPage.goto(`${ctx.web}/clinic`);
+        await memberPage.locator("[data-appointment]").first().waitFor({ timeout: 15_000 });
+
+        const title =
+          (await memberPage.locator("[data-appointment]").first().getAttribute("title")) ?? "";
+        // "09:20 Anna Weber, Dr. Brandt": the patient's name.
+        const patientName = title.slice(title.indexOf(" ") + 1, title.lastIndexOf(","));
+        const blocksBefore = await memberPage.locator("[data-appointment]").count();
+
+        ctx.expect(patientName.length > 0, "the member's calendar shows a patient's name");
 
         await row(memberId ?? "")
           .getByTestId("remove-member")
@@ -482,6 +551,24 @@ export default async function clinicAdmin(ctx: DriveContext) {
         ctx.expect(rows.length === 0, "the staff row is gone");
         ctx.expect(sessions[0]?.n === 0, "its sessions are gone");
         ctx.expect(oldSession.status === 401, "the member's cookie answers 401 now");
+
+        // Within one poll (5 s) the open calendar drops every patient and shows the sign-in form.
+        const removedAt = Date.now();
+
+        try {
+          await memberPage.locator("#clinic-email").waitFor({ timeout: 8_000 });
+
+          const dropped = Date.now() - removedAt;
+          const blocksAfter = await memberPage.locator("[data-appointment]").count();
+          const text = await memberPage.locator("body").innerText();
+
+          ctx.record("revokedCalendar", { blocksBefore, blocksAfter, dropped, patientName });
+          ctx.expect(blocksAfter === 0, "no appointment block is left on the member's page");
+          ctx.expect(!text.includes(patientName), "the patient's name is gone from the page");
+          await memberPage.screenshot({ path: `${ctx.dir}/revoked-calendar.png` });
+        } finally {
+          await watcher.close();
+        }
         memberId = undefined;
         await ctx.shot("member-removed");
       },

@@ -53,6 +53,14 @@ export function refuseChange(
   return undefined;
 }
 
+/**
+ * Whether `actorId` may add an account, given the clinic's admins read under lock in the same
+ * transaction: an admin demoted or removed after the request's role check is refused here.
+ */
+export function refuseAdd(actorId: string, admins: readonly string[]): MemberRefusal | undefined {
+  return admins.includes(actorId) ? undefined : "not_admin";
+}
+
 export type ClinicDoctorAccount = { id: string; accountId: string | null };
 
 /**
@@ -114,6 +122,21 @@ export function nextMember(
         : { kind: "account", role: change.role, doctorId: link.doctorId };
     }
   }
+}
+
+/**
+ * What adding an account with this email does, given the clinic that already has an account with
+ * it (null when none does). Emails are unique over every clinic, because sign-in is by email
+ * alone. A taken email in the admin's own clinic is refused (`email_taken`, the admin can see
+ * that account anyway); one in another clinic is answered as if the account were made
+ * (`pretend`): nothing is created, and the admin learns nothing about the other clinic.
+ */
+export type EmailOutcome = "create" | "email_taken" | "pretend";
+
+export function emailOutcome(clinicId: string, holderClinicId: string | null): EmailOutcome {
+  if (holderClinicId === null) return "create";
+
+  return holderClinicId === clinicId ? "email_taken" : "pretend";
 }
 
 /** Emails are stored trimmed and lower-cased, as the login looks them up. */

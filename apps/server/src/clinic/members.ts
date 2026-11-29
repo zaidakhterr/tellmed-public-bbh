@@ -3,16 +3,19 @@
  * another clinic's account finds nothing. Changes run in one transaction that locks the clinic's
  * admin rows first, so two admins changing each other at once can't leave the clinic without one.
  */
+import { randomUUID } from "node:crypto";
 import { type TransactionSql, withSql } from "@tellmed/partners/postgres";
 import type { StaffRole } from "../db/sessions.ts";
 import { hashPassword } from "../session.ts";
 import {
   doctorLink,
+  emailOutcome,
   firstPassword,
   type MemberChange,
   type MemberRefusal,
   nextMember,
   normaliseEmail,
+  refuseAdd,
 } from "./memberRules.ts";
 
 export type Member = {
@@ -82,31 +85,72 @@ export type AddResult =
   | { kind: "refused"; refusal: MemberRefusal }
   | { kind: "email_taken" };
 
-/** Add an account with a generated first password; only its scrypt hash is stored. */
-export async function addMember(clinicId: string, input: NewMember): Promise<AddResult> {
+/**
+ * Add an account with a generated first password; only its scrypt hash is stored. An email that
+ * another clinic's account holds gets the answer a new account gets (a member and a password),
+ * but nothing is created (`emailOutcome`): the admin can't learn which addresses other clinics
+ * use. The doctor rules run first, so that case is refused exactly as a fresh email would be.
+ */
+export async function addMember(
+  clinicId: string,
+  actorId: string,
+  input: NewMember,
+): Promise<AddResult> {
   const password = firstPassword();
   const passwordHash = await hashPassword(password);
+  const email = normaliseEmail(input.email);
+  const name = input.name.trim();
 
   return withSql((sql) =>
     sql.begin(async (tx: TransactionSql): Promise<AddResult> => {
+      // The actor is still an admin: checked under the same lock a role change takes.
+      const admins = await tx<{ id: string }[]>`
+        select id from staff where clinic_id = ${clinicId} and role = 'admin' for update
+      `;
+
+      const notAdmin = refuseAdd(
+        actorId,
+        admins.map((a) => a.id),
+      );
+
+      if (notAdmin) return { kind: "refused", refusal: notAdmin };
+
       // Locks the doctors, so two adds can't link the same doctor.
       await tx`select id from doctors where clinic_id = ${clinicId} for update`;
 
-      const link = doctorLink(input.role, input.doctorId, await doctorAccounts(tx, clinicId));
+      const doctors = await doctorAccounts(tx, clinicId);
+      const link = doctorLink(input.role, input.doctorId, doctors);
 
       if ("refusal" in link) return { kind: "refused", refusal: link.refusal };
 
-      // The email is unique over every clinic; a taken one gets the same answer wherever it is.
+      const holder = await tx<{ clinicId: string }[]>`
+        select clinic_id as "clinicId" from staff where email = ${email}
+      `;
+
+      const outcome = emailOutcome(clinicId, holder[0]?.clinicId ?? null);
+
+      if (outcome === "email_taken") return { kind: "email_taken" };
+
+      if (outcome === "pretend") {
+        // One line, without the email or the other clinic.
+        console.log(`clinic ${clinicId}: member add answered without an account (email in use)`);
+
+        const doctorName = doctors.find((d) => d.id === link.doctorId)?.name ?? null;
+        const member = { id: randomUUID(), name, email, role: input.role, ...link, doctorName };
+
+        return { kind: "added", member, password };
+      }
+
       const rows = await tx<{ id: string }[]>`
         insert into staff (clinic_id, email, password_hash, name, role, doctor_id)
-        values (${clinicId}, ${normaliseEmail(input.email)}, ${passwordHash}, ${input.name.trim()},
-                ${input.role}, ${link.doctorId})
+        values (${clinicId}, ${email}, ${passwordHash}, ${name}, ${input.role}, ${link.doctorId})
         on conflict (email) do nothing
         returning id
       `;
 
       const id = rows[0]?.id;
 
+      // Taken between the read and the insert (two adds at once): refused like a taken one.
       if (!id) return { kind: "email_taken" };
 
       const member = await memberById(tx, clinicId, id);

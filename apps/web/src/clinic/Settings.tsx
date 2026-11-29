@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton.tsx";
 import { api } from "../api.ts";
 import { useStrings } from "../i18n/index.ts";
 import { adminStrings } from "./adminStrings.ts";
+import { useSessionLost } from "./sessionLost.ts";
 
 type Loaded = InferResponseType<typeof api.clinic.settings.$get, 200>;
 
@@ -21,13 +22,17 @@ type Language = Loaded["settings"]["language"];
 export function Settings({ onSaved }: { onSaved: () => void }) {
   const t = useStrings(adminStrings);
   const [loaded, setLoaded] = useState<Loaded | "failed" | undefined>();
+  const lost = useSessionLost();
 
   useEffect(() => {
     let live = true;
 
     api.clinic.settings.$get().then(
       async (response) => {
-        if (live) setLoaded(response.status === 200 ? await response.json() : "failed");
+        if (!live) return;
+
+        if (response.status === 401) lost();
+        setLoaded(response.status === 200 ? await response.json() : "failed");
       },
       () => live && setLoaded("failed"),
     );
@@ -35,7 +40,7 @@ export function Settings({ onSaved }: { onSaved: () => void }) {
     return () => {
       live = false;
     };
-  }, []);
+  }, [lost]);
 
   const header = (
     <div className="mb-6 grid gap-1">

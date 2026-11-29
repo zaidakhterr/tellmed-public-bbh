@@ -23,6 +23,7 @@ import { useStrings } from "../i18n/index.ts";
 import { adminStrings } from "./adminStrings.ts";
 import type { Staff } from "./Clinic.tsx";
 import { roleName } from "./Shell.tsx";
+import { useSessionLost } from "./sessionLost.ts";
 import { strings } from "./strings.ts";
 
 type List = InferResponseType<typeof api.clinic.members.$get, 200>;
@@ -85,16 +86,18 @@ export function Members() {
   // The account whose role was just saved: its new row takes the focus back (a saved change
   // remounts the row, and a keyboard user would otherwise start again from the top).
   const [changed, setChanged] = useState<string | undefined>();
+  const lost = useSessionLost();
 
   const load = useCallback(async () => {
     try {
       const response = await api.clinic.members.$get();
 
+      if (response.status === 401) lost();
       setList(response.status === 200 ? await response.json() : "failed");
     } catch {
       setList("failed");
     }
-  }, []);
+  }, [lost]);
 
   useEffect(() => {
     void load();

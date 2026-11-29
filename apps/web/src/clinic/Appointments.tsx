@@ -7,6 +7,7 @@ import { useLanguage, useStrings } from "../i18n/index.ts";
 import { DoctorChips, DoctorDot } from "./DoctorChips.tsx";
 import { type DoctorFilter, fromPortal, type Practice, shown, toneOf } from "./doctors.ts";
 import { IntakeBadge } from "./IntakeBadge.tsx";
+import { refusalOf } from "./poll.ts";
 import { strings } from "./strings.ts";
 import { dayKey, dayKeyFromNow, longDay, timeOfDay } from "./time.ts";
 import { usePoll } from "./usePoll.ts";
@@ -50,7 +51,7 @@ export function Appointments({
   const list = usePoll<List>(async () => {
     const response = await api.clinic.appointments.$get();
 
-    return response.status === 200 ? response.json() : "failed";
+    return response.status === 200 ? response.json() : refusalOf(response.status);
   }, "upcoming");
 
   const header = (

@@ -227,31 +227,73 @@ export default async function pins(ctx: DriveContext) {
     await ctx.shot("reloaded");
   });
 
-  await ctx.step("staff read the pins; a change is refused", async () => {
+  await ctx.step("staff can't read an unbooked intake's pins", async () => {
     // Staff only: drop the patient's cookie first.
     await ctx.context.clearCookies();
     await ctx.signInStaff();
 
-    const read = await ctx.api(`/api/pins/${intakeId}`);
-    const write = await ctx.api(`/api/pins/${intakeId}`, "PUT", { pins: [] });
+    // Staff reach an intake only through an appointment: unbooked, its marks are a 404. A fresh
+    // intake of the same patient (earlier drives may have booked the seeded open one).
+    const [fresh] = await ctx.query<{ id: string }>(
+      `insert into intakes (clinic_id, patient_id, language) select clinic_id, patient_id, 'en'
+         from intakes where id = $1 returning id::text`,
+      intakeId,
+    );
+    const unbooked = await ctx.api(`/api/pins/${fresh?.id}`);
 
-    ctx.record("staffRead", read.status);
-    ctx.record("staffWrite", write.status);
-    ctx.expect(read.status === 200, "staff read the pins (200)");
-    ctx.expect(write.status === 403, "staff cannot change them (403)");
-    await ctx.go(`/dev/pins?intake=${intakeId}&readOnly=1`);
-    await page.locator("[data-pin]").first().waitFor({ timeout: 10_000 });
-    await page.locator("path[data-stroke]").first().waitFor({ timeout: 10_000 });
-    await page.locator("[data-under-line]").first().waitFor({ timeout: 10_000 });
+    await ctx.query("delete from intakes where id = $1", fresh?.id);
 
-    const region = await page.locator("[data-marked-region]").getAttribute("data-marked-region");
+    ctx.record("staffReadUnbooked", unbooked.status);
+    ctx.expect(
+      unbooked.status === 404,
+      `staff can't read an unbooked intake (got ${unbooked.status})`,
+    );
+  });
 
-    await page.waitForTimeout(900);
-    ctx.record("readOnlyRegion", region);
-    ctx.record("readOnlyZoom", await section.getAttribute("data-zoom"));
-    ctx.expect(Boolean(region), "the read-only view names the marked region");
-    ctx.expect(Number(await section.getAttribute("data-zoom")) > 1, "it opens zoomed on the marks");
-    await ctx.shot("read-only");
+  await ctx.step("booked, staff read the pins; a change is refused", async () => {
+    // Booked for the drive (removed again after the step), as a clinic screen would reach it.
+    await ctx.query(
+      `insert into appointments (clinic_id, intake_id, patient_id, doctor_id, starts_at, ends_at)
+       select i.clinic_id, i.id, i.patient_id, d.id,
+              date_trunc('day', now()) + interval '45 days 7 hours',
+              date_trunc('day', now()) + interval '45 days 7 hours 20 minutes'
+       from intakes i
+       join lateral (select id from doctors where clinic_id = i.clinic_id order by name, id limit 1) d on true
+       where i.id = $1`,
+      intakeId,
+    );
+
+    try {
+      const read = await ctx.api(`/api/pins/${intakeId}`);
+      const write = await ctx.api(`/api/pins/${intakeId}`, "PUT", { pins: [] });
+
+      ctx.record("staffRead", read.status);
+      ctx.record("staffWrite", write.status);
+      ctx.expect(read.status === 200, "staff read the pins (200)");
+      ctx.expect(write.status === 403, "staff cannot change them (403)");
+      await ctx.go(`/dev/pins?intake=${intakeId}&readOnly=1`);
+      await page.locator("[data-pin]").first().waitFor({ timeout: 10_000 });
+      await page.locator("path[data-stroke]").first().waitFor({ timeout: 10_000 });
+      await page.locator("[data-under-line]").first().waitFor({ timeout: 10_000 });
+
+      const region = await page.locator("[data-marked-region]").getAttribute("data-marked-region");
+
+      await page.waitForTimeout(900);
+      ctx.record("readOnlyRegion", region);
+      ctx.record("readOnlyZoom", await section.getAttribute("data-zoom"));
+      ctx.expect(Boolean(region), "the read-only view names the marked region");
+      ctx.expect(
+        Number(await section.getAttribute("data-zoom")) > 1,
+        "it opens zoomed on the marks",
+      );
+      await ctx.shot("read-only");
+    } finally {
+      // Later drives book this intake themselves.
+      await ctx.query(
+        "delete from appointments where intake_id = $1 and starts_at > now() + interval '40 days'",
+        intakeId,
+      );
+    }
   });
 
   await ctx.step("Clear empties the side, the old line with the pins", async () => {

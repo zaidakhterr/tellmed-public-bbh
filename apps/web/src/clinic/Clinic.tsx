@@ -1,5 +1,5 @@
 import type { InferResponseType } from "hono/client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link, Route, Routes, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button.tsx";
@@ -16,6 +16,7 @@ import { Members } from "./Members.tsx";
 import { Settings } from "./Settings.tsx";
 import { roleName, Shell, TopBar } from "./Shell.tsx";
 import { SignIn } from "./SignIn.tsx";
+import { SessionLost, useSessionLost } from "./sessionLost.ts";
 import { strings } from "./strings.ts";
 
 export type Staff = InferResponseType<typeof api.clinic.me.$get, 200>;
@@ -78,6 +79,15 @@ function Portal() {
     });
   }
 
+  // A request answered 401 (the account was removed, or its session ended): every page and the
+  // patient data it held go at once, and the sign-in form shows.
+  const sessionEnded = t.sessionEnded;
+
+  const lost = useCallback(() => {
+    setSession({ state: "signed-out" });
+    toast(sessionEnded, { id: "session-ended" });
+  }, [sessionEnded]);
+
   const current = session.state === "in" ? session.staff.id : undefined;
   const demo = <DemoSwitcher current={current} onSignedIn={switched} />;
 
@@ -105,12 +115,14 @@ function Portal() {
   return (
     <>
       {/* A new account starts with its own filter. */}
-      <SignedIn
-        key={session.staff.id}
-        staff={session.staff}
-        onSignOut={signOut}
-        onStaff={(staff) => setSession({ state: "in", staff })}
-      />
+      <SessionLost.Provider value={lost}>
+        <SignedIn
+          key={session.staff.id}
+          staff={session.staff}
+          onSignOut={signOut}
+          onStaff={(staff) => setSession({ state: "in", staff })}
+        />
+      </SessionLost.Provider>
       {demo}
     </>
   );
@@ -127,6 +139,7 @@ function SignedIn({
 }) {
   const t = useStrings(strings);
   const admin = staff.role === "admin";
+  const lost = useSessionLost();
 
   // After the clinic's settings are saved: the sidebar shows the new name at once.
   async function refreshStaff() {
@@ -151,7 +164,10 @@ function SignedIn({
 
     api.clinic.doctors.$get().then(
       async (response) => {
-        if (live) setPractice(response.status === 200 ? await response.json() : "failed");
+        if (!live) return;
+
+        if (response.status === 401) lost();
+        setPractice(response.status === 200 ? await response.json() : "failed");
       },
       () => live && setPractice("failed"),
     );
@@ -159,7 +175,7 @@ function SignedIn({
     return () => {
       live = false;
     };
-  }, []);
+  }, [lost]);
 
   let content = <Skeleton className="h-96 rounded-2xl" />;
 
