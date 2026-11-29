@@ -10,6 +10,13 @@ import { api, failure } from "../api.ts";
 import { useLanguage, useStrings } from "../i18n/index.ts";
 import { primeAudio } from "../voice/index.ts";
 import { strings } from "./entry-strings.ts";
+import {
+  isCurrentSession,
+  sessionChanged,
+  sessionGeneration,
+  sessionKey,
+  tellOtherTabs,
+} from "./sessionGeneration.ts";
 
 type Me = {
   name: string | null;
@@ -126,8 +133,39 @@ export function CallScreen({ slug }: { slug: string }) {
     if (searchParams.has("link")) setSearchParams({}, { replace: true });
   }, [searchParams, setSearchParams]);
 
+  // Each answer is shown only while the session it was requested for is still this tab's
+  // (sessionGeneration.ts), and only for the clinic it was asked for.
   useEffect(() => {
-    load(slug).then(setLoaded, () => setLoaded({ kind: "missing" }));
+    let live = true;
+    const started = sessionGeneration();
+    const current = () => live && isCurrentSession(started);
+
+    load(slug).then(
+      (next) => current() && setLoaded(next),
+      () => current() && setLoaded({ kind: "missing" }),
+    );
+
+    return () => {
+      live = false;
+    };
+  }, [slug]);
+
+  // Signed out, or signed in through a link, in another tab of this browser: this tab drops what
+  // it shows at once and loads again for the session the browser now has.
+  useEffect(() => {
+    function onStorage(event: StorageEvent) {
+      if (event.key !== sessionKey) return;
+
+      sessionChanged();
+      forgetCalling();
+      setStep("call");
+      setLoaded(signedOut);
+      reloadSignedOut(slug);
+    }
+
+    window.addEventListener("storage", onStorage);
+
+    return () => window.removeEventListener("storage", onStorage);
   }, [slug]);
 
   /** The patient's open intake (or a new one), then the conversation. */
@@ -188,10 +226,22 @@ export function CallScreen({ slug }: { slug: string }) {
       return;
     }
 
+    sessionChanged();
+    tellOtherTabs();
     forgetCalling();
     setStep("call");
     setLoaded(signedOut);
-    load(slug).then(setLoaded, () => undefined);
+    reloadSignedOut(slug);
+  }
+
+  /** Loads the screen again for the new session; a failure leaves the signed-out screen. */
+  function reloadSignedOut(clinic: string) {
+    const started = sessionGeneration();
+
+    load(clinic).then(
+      (next) => isCurrentSession(started) && setLoaded(next),
+      () => undefined,
+    );
   }
 
   if (loaded.kind === "loading") return <Screen late>{t.loading}</Screen>;

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button.tsx";
 import { api, failure } from "../api.ts";
 import { useStrings } from "../i18n/index.ts";
+import { tellOtherTabs } from "./sessionGeneration.ts";
 import { strings } from "./signin-strings.ts";
 
 type Peeked =
@@ -86,6 +87,7 @@ export function SignIn() {
         return;
       }
 
+      tellOtherTabs();
       window.location.replace(`/c/${encodeURIComponent(answer.slug)}`);
     } catch {
       toast.error(t.failed, { id: "sign-in-failed" });
