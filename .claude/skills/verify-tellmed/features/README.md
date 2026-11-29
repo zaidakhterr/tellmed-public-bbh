@@ -71,6 +71,8 @@ Every feature here has its `<feature>.md` and `<feature>.drive.ts`.
   handle, a press eases, text twice as large cuts nothing off, toasts follow the app's theme.
 - [Voice turn-taking](./voice-turns.md): a spoken part sent with `continues: true` joins the last
   patient turn and takes back the reply; the pause rule itself is unit-tested.
+- [Heard words stay in view](./hearing-scroll.md): in a long conversation the bubble of words
+  heard so far stays above the voice dock as it grows, with a stand-in speech socket.
 - [Microphone gate](./voice-gate.md): the near-field gate's switch on `/dev/voice`, remembered per
   browser; the gate itself is unit-tested.
 - [Body pins](./pins.md): a tapped pin on the body picture, saved to `intake_pins`, back after a

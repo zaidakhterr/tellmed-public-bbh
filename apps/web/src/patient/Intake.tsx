@@ -535,8 +535,9 @@ export function Intake() {
 
   // Keep the newest message in view, also when the dock and the composer swap. A new turn
   // glides in. The first time (a reload with thirty turns) the end is simply there, a reply
-  // growing word by word follows without a glide per word, and so does everything for a
-  // reader who asked for less motion.
+  // or the patient's heard words growing word by word follow without a glide per word (the
+  // heard bubble would otherwise grow out of sight under the dock), and so does everything
+  // for a reader who asked for less motion.
   const lastTurn = turns.length;
   const reducedMotion = useReducedMotion();
   const scrolledRef = useRef(false);
@@ -544,11 +545,21 @@ export function Intake() {
   useEffect(() => {
     if (loading !== "ready") return;
 
-    const glide = scrolledRef.current && streaming === null && !reducedMotion;
+    const glide = scrolledRef.current && streaming === null && !transcript && !reducedMotion;
 
     scrolledRef.current = true;
     endRef.current?.scrollIntoView({ behavior: glide ? "smooth" : "instant", block: "end" });
-  }, [loading, lastTurn, pending, streaming, offered, booked, voiceMode, reducedMotion]);
+  }, [
+    loading,
+    lastTurn,
+    pending,
+    streaming,
+    transcript,
+    offered,
+    booked,
+    voiceMode,
+    reducedMotion,
+  ]);
 
   // While the body picture is open the microphone doesn't listen: in a loud
   // room other people's words would otherwise arrive as the answer. The take-back
