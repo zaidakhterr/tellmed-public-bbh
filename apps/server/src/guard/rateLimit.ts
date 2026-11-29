@@ -39,16 +39,20 @@ export const rateLimits = {
   writes: { limit: 3000, windowMs: tenMinutes },
 } satisfies Record<string, Limit>;
 
-/** Keys one limiter keeps at most; past it the least recently used go first. */
+/**
+ * Keys one limiter keeps at most (about 300 bytes each with a full window: some 6 MB); past it
+ * the least recently used light key goes first (`evictOne`).
+ */
 export const maxKeys = 20_000;
 
 export type Verdict = { ok: true } | { ok: false; retryAfterSeconds: number };
 
 /**
  * A sliding window per key. `take(key, now)` counts a request and says whether it may go on
- * (a refused request is not counted); `blocked` and `hit` do the two halves apart, for a limit
- * that counts only some outcomes (failed logins). Keys whose window has passed are dropped, and
- * no more than `keys` are ever kept.
+ * (a refused request is not counted); `release` takes one back, for a limit that counts only
+ * some outcomes (failed logins: the attempt is counted before the password is checked, so many
+ * at once can't all pass, and given back when it was right). Keys whose window has passed are
+ * dropped, and no more than `keys` are ever kept.
  */
 export function createLimiter({ limit, windowMs }: Limit, keys = maxKeys) {
   // Map order is the order of each key's latest hit, so the front holds the stalest keys.
@@ -89,16 +93,45 @@ export function createLimiter({ limit, windowMs }: Limit, keys = maxKeys) {
     hits.delete(key);
     hits.set(key, [...times, now]);
 
-    for (const [stale] of hits) {
-      if (hits.size <= keys) break;
+    while (hits.size > keys) evictOne();
+  }
 
-      hits.delete(stale);
+  /**
+   * Past the cap one key goes: the stalest with under half its limit, else the stalest not
+   * blocked, else the stalest. So a flood of new keys (one hit each) pushes out its own kind and
+   * never a key that is blocked or close to it: password guessing can't be reset by filling the
+   * table with other emails.
+   */
+  function evictOne() {
+    const tiers = [(n: number) => n * 2 < limit, (n: number) => n < limit, () => true];
+
+    for (const light of tiers) {
+      for (const [key, times] of hits) {
+        if (!light(times.length)) continue;
+
+        hits.delete(key);
+
+        return;
+      }
     }
+  }
+
+  /** Takes back one hit at `at` (a reserved attempt that turned out not to count). */
+  function release(key: string, at: number) {
+    const times = hits.get(key);
+    const index = times?.lastIndexOf(at) ?? -1;
+
+    if (!times || index < 0) return;
+
+    times.splice(index, 1);
+
+    if (times.length === 0) hits.delete(key);
   }
 
   return {
     blocked,
     hit,
+    release,
     take(key: string, now: number): Verdict {
       const verdict = blocked(key, now);
 
