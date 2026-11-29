@@ -78,6 +78,8 @@ export const BodyPinsDev = screen(
   async () => (await import("./patient/BodyPinsDev.tsx")).BodyPinsDev,
 );
 
+export const SignIn = screen(async () => (await import("./patient/SignIn.tsx")).SignIn);
+
 export const DevSlots = screen(async () => (await import("./patient/DevSlots.tsx")).DevSlots);
 
 export const DevVoice = screen(async () => (await import("./voice/DevVoice.tsx")).DevVoice);

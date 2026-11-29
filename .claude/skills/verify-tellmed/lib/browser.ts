@@ -168,7 +168,8 @@ export async function makeContext(run: Run, feature: string, language: string) {
 
     /**
      * Sign a seeded patient in the way the texted link does: open /api/patient/link/<token> in the
-     * browser, land on /c/demo, then confirm with /api/patient/me. Names: Lena Fischer,
+     * browser, which goes to the sign-in page (it signs nobody in), press Continue there, land on
+     * /c/demo, then confirm with /api/patient/me. Names: Lena Fischer,
      * Tobias Wagner (completed intakes), Sara Yilmaz (the open intake; the default).
      */
     async signInPatient(name = "Sara Yilmaz") {
@@ -177,6 +178,7 @@ export async function makeContext(run: Run, feature: string, language: string) {
       if (!link)
         throw new Error(`no seeded link for ${name}; have ${Object.keys(run.links).join(", ")}`);
       await page.goto(`${run.web}${link}`);
+      await continueSignIn(page);
       await page.waitForURL("**/c/demo", { timeout: 15_000 });
 
       const me = await ctx.api("/api/patient/me");
@@ -270,4 +272,13 @@ export async function makeContext(run: Run, feature: string, language: string) {
   };
 
   return ctx;
+}
+
+/**
+ * The sign-in page a texted link opens (`/c/<slug>/sign-in`): wait for its question and press
+ * Continue. Every drive that signs in by a link goes through here.
+ */
+export async function continueSignIn(page: Loose) {
+  await page.waitForURL("**/sign-in**", { timeout: 15_000 });
+  await page.getByTestId("sign-in-continue").click({ timeout: 15_000 });
 }

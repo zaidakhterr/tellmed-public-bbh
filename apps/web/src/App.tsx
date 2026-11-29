@@ -15,6 +15,7 @@ import {
   DevVoice,
   Intake,
   preloadIntake,
+  SignIn,
 } from "./screens.tsx";
 
 /**
@@ -34,6 +35,7 @@ export function App() {
             <Route element={<Screens />}>
               <Route index element={<CallFirst screen={<Home />} />} />
               <Route path="c/:slug" element={<CallFirst screen={<Entry />} />} />
+              <Route path="c/:slug/sign-in" element={<SignIn />} />
               <Route path="c/:slug/intake/:intakeId" element={<Intake />} />
               <Route path="clinic/*" element={<Clinic />} />
               <Route path="dev/atlas" element={<Atlas />} />

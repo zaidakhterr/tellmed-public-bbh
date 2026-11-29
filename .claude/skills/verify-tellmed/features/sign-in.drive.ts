@@ -1,5 +1,6 @@
-// Sessions and sign-in: the seeded patient link starts a session, the details card, renewal,
-// sign-out, an expired link; and the staff login and logout.
+// Sessions and sign-in: the seeded patient link starts a session on Continue, the details card,
+// renewal, sign-out; a GET of a link signs nobody in, the masked number, a second use, an
+// expired link, the five-live-links cap; and the staff login and logout.
 import { createHash } from "node:crypto";
 import type { DriveContext } from "../lib/browser.ts";
 import { fakePhone, lang } from "../lib/patient.ts";
@@ -166,18 +167,34 @@ export default async function signIn(ctx: DriveContext) {
     await ctx.context.clearCookies();
   });
 
-  await ctx.step("a link can be opened twice, then expires after 30 minutes", async () => {
+  const phone = fakePhone();
+  const startLink = async () => {
+    const started = await ctx.api("/api/patient/start", "POST", {
+      slug: "demo",
+      phone,
+      language: lang(ctx),
+    });
+
+    return { status: started.status, link: (started.body?.link ?? "") as string };
+  };
+  const patientRows = async (table: "patient_sessions" | "patient_links") =>
+    (
+      await ctx.query<{ count: number }>(
+        `select count(*)::int as count from ${table} t join patients p on p.id = t.patient_id
+         where p.phone = $1`,
+        phone,
+      )
+    )[0]?.count ?? 0;
+
+  const fresh = await ctx.step("a GET of the link signs nobody in", async () => {
     const health = await ctx.api("/api/health");
 
     // A made-up number must never get a real text.
     if (health.body?.partners?.vonage !== false) throw new Error("Vonage is configured");
 
-    const started = await ctx.api("/api/patient/start", "POST", {
-      slug: "demo",
-      phone: fakePhone(),
-      language: lang(ctx),
-    });
-    const link: string = started.body?.link ?? "";
+    await ctx.context.clearCookies();
+
+    const { link } = await startLink();
     const token = link.split("/").at(-1) ?? "";
     const [made] = await ctx.query<{ minutes: number }>(
       `select round(extract(epoch from expires_at - created_at) / 60)::int as minutes
@@ -185,46 +202,138 @@ export default async function signIn(ctx: DriveContext) {
       sha256(token),
     );
 
-    // A message app's preview, then the patient's tap.
+    // A message app's preview, twice.
     const first = await ctx.api(link);
     const second = await ctx.api(link);
+    const me = await ctx.api("/api/patient/me");
+    const sessions = await patientRows("patient_sessions");
 
-    ctx.record("freshLink", { minutes: made?.minutes, first: first.status, second: second.status });
+    ctx.record("linkGet", {
+      minutes: made?.minutes,
+      first: first.status,
+      location: first.headers.location?.replace(/#.*/, "#<token>"),
+      me: me.status,
+      sessions,
+    });
     ctx.expect(made?.minutes === 30, "a link from /start is good for 30 minutes");
     ctx.expect(
-      first.status === 302 && second.status === 302 && second.headers.location === "/c/demo",
-      "the link signs in twice in a row",
+      first.status === 302 &&
+        second.status === 302 &&
+        first.headers.location === `/c/demo/sign-in#${token}`,
+      "a GET of the link goes to /c/demo/sign-in with the token in the fragment",
     );
+    ctx.expect(!first.headers["set-cookie"] && !second.headers["set-cookie"], "it sets no cookie");
+    ctx.expect(me.status === 401, "after the GETs /api/patient/me still answers 401");
+    ctx.expect(sessions === 0, "the GETs created no patient_sessions row");
+
+    return { link, token };
+  });
+
+  await ctx.step(
+    "the sign-in page names the phone's last two digits; Continue signs in",
+    async () => {
+      await page.goto(`${ctx.web}${fresh.link}`);
+      await page.getByTestId("sign-in-question").waitFor();
+
+      const question = (await page.getByTestId("sign-in-question").textContent()) ?? "";
+      const peekBefore = await ctx.api("/api/patient/me");
+
+      ctx.record("signInQuestion", question);
+      ctx.expect(
+        question.includes(`··${phone.slice(-2)}`),
+        "the question names ··<last two digits>",
+      );
+      ctx.expect(!question.includes(phone.slice(-4)), "it shows no more of the number");
+      ctx.expect(!page.url().includes("#"), "the token leaves the address");
+      ctx.expect(peekBefore.status === 401, "the page itself signs nobody in");
+      ctx.expect(
+        (await page.getByTestId("sign-in-continue").boundingBox())?.height === 48,
+        "Continue is 48 px tall",
+      );
+      await ctx.shot("sign-in-page");
+      await page.getByTestId("sign-in-continue").click();
+      await page.waitForURL("**/c/demo", { timeout: 15_000 });
+
+      const me = await ctx.api("/api/patient/me");
+
+      ctx.record("continued", { me: me.status, sessions: await patientRows("patient_sessions") });
+      ctx.expect(me.status === 200 && me.body?.phone === phone, "Continue signs the patient in");
+      ctx.expect((await patientRows("patient_sessions")) === 1, "one patient_sessions row");
+    },
+  );
+
+  await ctx.step("the same link works a second time within its 30 minutes", async () => {
+    await ctx.context.clearCookies();
+    await page.goto(`${ctx.web}${fresh.link}`);
+    await page.getByTestId("sign-in-continue").click();
+    await page.waitForURL("**/c/demo", { timeout: 15_000 });
+
+    const me = await ctx.api("/api/patient/me");
+
+    ctx.expect(me.status === 200, "the link signs in again");
 
     // A cookie from before sessions held the link's own token: it counts as signed out.
     await ctx.context.clearCookies();
-    await ctx.context.addCookies([{ name: "tm_patient", value: token, url: ctx.web }]);
+    await ctx.context.addCookies([{ name: "tm_patient", value: fresh.token, url: ctx.web }]);
 
     const oldStyle = await ctx.api("/api/patient/me");
 
     ctx.record("linkTokenAsCookie", oldStyle.status);
     ctx.expect(oldStyle.status === 401, "a link token as the cookie does not sign in");
     await ctx.context.clearCookies();
+  });
 
+  await ctx.step("an expired link shows the expired line", async () => {
     await ctx.query(
       `update patient_links set expires_at = now() - interval '1 minute' where token_hash = $1`,
-      sha256(token),
+      sha256(fresh.token),
     );
 
-    const expired = await ctx.api(link);
+    const peek = await ctx.api("/api/patient/link/peek", "POST", { token: fresh.token });
+    const open = await ctx.api("/api/patient/link/open", "POST", { token: fresh.token });
 
-    ctx.record("expiredLink", { status: expired.status, location: expired.headers.location });
+    ctx.record("expiredLink", { peek: peek.body, open: open.body });
     ctx.expect(
-      expired.status === 302 && expired.headers.location === "/c/demo?link=expired",
-      "an expired link goes back to the call screen with the marker",
+      peek.body?.state === "expired" && peek.body?.phoneEnd === null,
+      "peek says expired and names no digits",
     );
-    ctx.expect(!expired.headers["set-cookie"], "an expired link sets no cookie");
+    ctx.expect(
+      open.body?.state === "expired" && !open.headers["set-cookie"],
+      "open refuses it and sets no cookie",
+    );
 
-    await page.goto(`${ctx.web}${link}`);
+    await page.goto(`${ctx.web}${fresh.link}`);
     await page.getByTestId("link-expired").waitFor();
     ctx.expect(page.url().endsWith("/c/demo"), "the marker leaves the address");
     ctx.expect((await page.getByTestId("your-details").count()) === 0, "signed out");
     await ctx.shot("link-expired");
+
+    const unknown = await ctx.api("/api/patient/link/peek", "POST", { token: "not-a-real-token" });
+
+    ctx.expect(unknown.body?.state === "unknown", "peek of a made-up token says unknown");
+  });
+
+  await ctx.step("a patient gets at most five live links", async () => {
+    const made = [];
+
+    // The link above has expired: five fresh ones, then a sixth.
+    for (let each = 0; each < 6; each++) made.push(await startLink());
+
+    const live = (
+      await ctx.query<{ count: number }>(
+        `select count(*)::int as count from patient_links l join patients p on p.id = l.patient_id
+         where p.phone = $1 and l.expires_at > now()`,
+        phone,
+      )
+    )[0]?.count;
+
+    ctx.record("liveLinks", { answers: made.map((each) => Boolean(each.link)), live });
+    ctx.expect(
+      made.slice(0, 5).every((each) => each.link !== ""),
+      "five starts each get a link",
+    );
+    ctx.expect(made[5]?.status === 200 && made[5]?.link === "", "the sixth gets no link");
+    ctx.expect(live === 5, "five live links, the sixth was not created");
   });
 
   await ctx.step("a wrong staff password is refused", async () => {

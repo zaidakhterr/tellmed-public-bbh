@@ -1,7 +1,7 @@
 // The patient's own path, shared by the entry, intake and journey drives: Call on /c/demo, a fresh
 // phone number, the shown link (which goes on into the intake), and typed turns that wait for the
 // agent's reply.
-import type { DriveContext } from "./browser.ts";
+import { continueSignIn, type DriveContext } from "./browser.ts";
 
 export const copy = {
   en: {
@@ -287,6 +287,7 @@ export async function startAsNewPatient(ctx: DriveContext) {
   ctx.record("shownLink", (await link.getAttribute("href"))?.replace(/[^/]+$/, "<token>"));
   await ctx.shot("entry-link");
   await link.click();
+  await continueSignIn(page);
   await page.waitForURL("**/c/demo/intake/*", { timeout: 15_000 });
   await page
     .getByRole("button", { name: t.startTalking, exact: true })

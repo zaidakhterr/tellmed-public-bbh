@@ -385,9 +385,13 @@ async function launch(args: string[]) {
     const [name, path] = Object.entries(run.links)[0] ?? [];
     const redirect = await fetch(`${run.web}${path}`, { redirect: "manual" });
 
-    if (redirect.status !== 302 || redirect.headers.get("location") !== "/c/demo") {
+    // A GET of the link signs nobody in: it goes to the sign-in page, the token in the fragment.
+    if (
+      redirect.status !== 302 ||
+      !redirect.headers.get("location")?.startsWith("/c/demo/sign-in#")
+    ) {
       throw new Error(
-        `${name}'s seeded link answered ${redirect.status}, not a redirect to /c/demo`,
+        `${name}'s seeded link answered ${redirect.status}, not a redirect to /c/demo/sign-in`,
       );
     }
 
@@ -527,12 +531,13 @@ async function doctor(args: string[]) {
     const response = await fetch(`${run.web}${path}`, { redirect: "manual" });
 
     report(
-      "seeded patient link signs in",
-      response.status === 302 && response.headers.get("location") === "/c/demo",
-      `${name}: ${response.status} -> ${response.headers.get("location")}`,
+      "seeded patient link goes to the sign-in page",
+      response.status === 302 &&
+        response.headers.get("location")?.startsWith("/c/demo/sign-in#") === true,
+      `${name}: ${response.status} -> ${response.headers.get("location")?.replace(/#.*/, "#<token>")}`,
     );
   } catch (error) {
-    report("seeded patient link signs in", false, String(error));
+    report("seeded patient link goes to the sign-in page", false, String(error));
   }
 
   const linkAge = (Date.now() - Date.parse(run.startedAt)) / 3_600_000;
