@@ -70,6 +70,7 @@ export function oneAtATime<Result>(
       else waiting.delete(intakeId);
     });
   }
+
   const run = admitted.then((ok): Promise<Result | Busy> => (ok ? work() : Promise.resolve(busy)));
 
   // Refused, the intake is still held by the turn before: that stays what the next one waits for.

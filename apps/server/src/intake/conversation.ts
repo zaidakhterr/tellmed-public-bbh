@@ -19,7 +19,7 @@ import {
   takeBack,
 } from "./flow.ts";
 import { type Busy, settled } from "./inflight.ts";
-import { type LimitRefusal, limitLines, refuseTurn } from "./limits.ts";
+import { type LimitRefusal, limitLines, mayContinue, refuseTurn } from "./limits.ts";
 import { errorClass, knownKey } from "./logSafe.ts";
 import { confirmMarked } from "./marks.ts";
 import {
@@ -117,25 +117,61 @@ export type TurnInput = {
 };
 
 /**
+ * Continuations accepted per intake since its last new patient turn, in this
+ * process (`mayContinue`). Bounded: the oldest entry goes first.
+ */
+const continuations = new Map<string, number>();
+
+function countContinued(intakeId: string, parts: number | undefined) {
+  continuations.delete(intakeId);
+
+  if (parts === undefined) return;
+
+  continuations.set(intakeId, parts);
+
+  if (continuations.size > 10_000)
+    continuations.delete(continuations.keys().next().value ?? intakeId);
+}
+
+/** The lines `mayContinue` never takes back. */
+const keptLines: readonly string[] = Object.values(lines.offer);
+
+/**
  * The patient kept talking after their turn was sent: append `text` to their
  * last turn and drop the agent's replies after it, which were never said.
- * Returns the whole turn and the replies dropped.
+ * Returns the whole turn and the replies dropped. When `mayContinue` says no
+ * (too many parts, an old reply, the offer), the words are a new turn instead.
  */
 async function continueTurn(
   intakeId: string,
   text: string,
 ): Promise<{ said: string; dropped: string[] }> {
-  return withSql((sql) =>
+  const parts = continuations.get(intakeId) ?? 0;
+
+  const result = await withSql((sql) =>
     sql.begin(async (tx) => {
       const [last] = await tx<{ id: string; text: string }[]>`
         select id, text from intake_turns
         where intake_id = ${intakeId} and role = 'patient'
         order by id desc limit 1`;
 
-      if (!last) {
+      const replies = last
+        ? await tx<{ text: string; at: Date }[]>`
+            select text, created_at as at from intake_turns
+            where intake_id = ${intakeId} and id > ${last.id} order by id`
+        : [];
+
+      const honoured = mayContinue({
+        parts,
+        replies: replies.map((reply) => ({ text: reply.text, at: reply.at.getTime() })),
+        kept: keptLines,
+        now: Date.now(),
+      });
+
+      if (!last || !honoured) {
         await tx`insert into intake_turns (intake_id, role, text) values (${intakeId}, 'patient', ${text})`;
 
-        return { said: text, dropped: [] };
+        return { said: text, dropped: [], honoured: false };
       }
 
       const said = `${last.text} ${text}`;
@@ -145,9 +181,13 @@ async function continueTurn(
 
       await tx`update intake_turns set text = ${said} where id = ${last.id}`;
 
-      return { said, dropped: dropped.map((row) => row.text) };
+      return { said, dropped: dropped.map((row) => row.text), honoured: true };
     }),
   );
+
+  countContinued(intakeId, result.honoured ? parts + 1 : undefined);
+
+  return { said: result.said, dropped: result.dropped };
 }
 
 /** Today's date in the clinic's zone, `YYYY-MM-DD`. */
@@ -351,6 +391,7 @@ async function runTurn(
     // What the reply taken back asked was never heard: it is due again.
     known = takeBack(known, continued.dropped, stage === "offered");
   } else {
+    countContinued(intakeId, undefined);
     await addTurn(intakeId, "patient", input.text);
   }
 
