@@ -13,15 +13,15 @@ import {
   saveClinicSettings,
 } from "../clinic/settings.ts";
 import { staffByEmail } from "../db/sessions.ts";
-import { loginFailures } from "../guard/limits.ts";
+import { loginFailures, maxEmailLength, reportRetryAllowed } from "../guard/limits.ts";
 import { retryStuckReport } from "../intake/report.ts";
 import { reportPhase } from "../intake/reportJob.ts";
 import {
+  checkStaffPassword,
   endStaffSession,
   requireAdmin,
   requireStaff,
   startStaffSession,
-  verifyPassword,
 } from "../session.ts";
 import { isPhone, normalisePhone } from "./patient.ts";
 
@@ -43,7 +43,11 @@ const settingsBody = z.object({
   timezone: z.string().min(1).max(64),
 });
 
-const login = z.object({ email: z.string().min(1), password: z.string().min(1) });
+// The email is bounded by the address limit (254), so no key of the failed-login limiter is huge.
+const login = z.object({
+  email: z.string().min(1).max(maxEmailLength),
+  password: z.string().min(1).max(1024),
+});
 
 const week = z.object({
   from: z.iso.date(),
@@ -54,19 +58,19 @@ const week = z.object({
 export const clinic = new Hono()
   .post("/login", zValidator("json", login), async (c) => {
     const { email, password } = c.req.valid("json");
-    // Failed attempts per address and email (guard/limits.ts); the address limit is in app.ts.
-    const guessing = loginFailures.check(c, email);
+    // Failed attempts per address and email (guard/limits.ts): counted before the password is
+    // checked, given back when it was right. The address limit is in app.ts.
+    const attempt = loginFailures.begin(c, email);
 
-    if (guessing) return guessing;
+    if ("refused" in attempt) return attempt.refused;
 
     const found = await staffByEmail(email);
+    // The same scrypt work with or without an account (no timing difference).
+    const right = await checkStaffPassword(password, found?.passwordHash);
 
-    if (!found || !(await verifyPassword(password, found.passwordHash))) {
-      loginFailures.fail(c, email);
+    if (!found || !right) return c.json({ error: "wrong email or password" }, 401);
 
-      return c.json({ error: "wrong email or password" }, 401);
-    }
-
+    loginFailures.succeeded(c, email, attempt.at);
     await startStaffSession(c, found.id);
 
     const { passwordHash: _, ...staff } = found;
@@ -136,11 +140,14 @@ export const clinic = new Hono()
     if (!appointment) return c.json({ error: "appointment not found" }, 404);
 
     // A report that never came (its job failed or never started) is tried again; the claim
-    // keeps it to one job, and only for intakes completed over a minute ago.
+    // keeps it to one job a minute, only for intakes completed over a minute ago, and
+    // `reportRetryAllowed` to six restarts an hour per intake, however often this is read.
     const { intakeId, intakeStatus, report } = appointment;
     const owed = intakeStatus && reportPhase(intakeStatus, report !== null) === "owed";
 
-    if (appointment.clinical && intakeId && owed) retryStuckReport(intakeId);
+    if (appointment.clinical && intakeId && owed && reportRetryAllowed(intakeId)) {
+      retryStuckReport(intakeId);
+    }
 
     return c.json({ timezone, appointment });
   })

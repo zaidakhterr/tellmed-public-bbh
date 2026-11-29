@@ -23,6 +23,7 @@ import {
   type StaffSession,
   staffBySession,
 } from "./db/sessions.ts";
+import { secureCookie } from "./guard/secureCookie.ts";
 import { admitPatientLink, type LinkRequest } from "./patient/linkStore.ts";
 import {
   linkExpiry,
@@ -75,6 +76,25 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return timingSafeEqual(actual, expected);
 }
 
+/** A hash no password matches in practice, made on first use: the work an unknown email costs. */
+let dummyHash: Promise<string> | undefined;
+
+/**
+ * A staff login's password check. With no account for the email it still runs one scrypt
+ * verification against a dummy hash, so a known and an unknown email take the same work and a
+ * stopwatch can't tell which addresses have accounts. True only for an account's right password.
+ */
+export async function checkStaffPassword(
+  password: string,
+  stored: string | undefined,
+): Promise<boolean> {
+  dummyHash ??= hashPassword(randomBytes(32).toString("base64url"));
+
+  const right = await verifyPassword(password, stored ?? (await dummyHash));
+
+  return right && stored !== undefined;
+}
+
 /** A sign-in link token for this patient, good for `minutes` (30 for a texted link). */
 export async function createPatientLink(
   patientId: string,
@@ -115,15 +135,23 @@ export async function openPatientLink(
   return state === "unknown" || !link ? { state: "unknown" } : { state, link };
 }
 
-const cookieOptions = {
-  httpOnly: true,
-  sameSite: "Lax",
-  path: "/",
-  secure: process.env.NODE_ENV === "production",
-} as const;
+/**
+ * The session cookies' options; `Secure` in production and whenever the request came over HTTPS
+ * (`guard/secureCookie.ts`), so a deployment without `NODE_ENV=production` behind TLS still gets it.
+ */
+function cookieOptions(c: Context) {
+  const secure = secureCookie({
+    production: process.env.NODE_ENV === "production",
+    url: c.req.url,
+    forwardedProto: c.req.header("x-forwarded-proto"),
+    cfVisitor: c.req.header("cf-visitor"),
+  });
+
+  return { httpOnly: true, sameSite: "Lax", path: "/", secure } as const;
+}
 
 function setPatientCookie(c: Context, token: string): void {
-  setCookie(c, PATIENT_COOKIE, token, { ...cookieOptions, maxAge: sessionDays * 24 * 3600 });
+  setCookie(c, PATIENT_COOKIE, token, { ...cookieOptions(c), maxAge: sessionDays * 24 * 3600 });
 }
 
 /** Start a patient session and set its cookie (after a good link). */
@@ -148,7 +176,7 @@ export async function startStaffSession(c: Context, staffId: string): Promise<vo
   const expiresAt = new Date(Date.now() + staffSessionHours * hour);
 
   await insertStaffSession(staffId, hashToken(token), expiresAt);
-  setCookie(c, STAFF_COOKIE, token, { ...cookieOptions, maxAge: staffSessionHours * 3600 });
+  setCookie(c, STAFF_COOKIE, token, { ...cookieOptions(c), maxAge: staffSessionHours * 3600 });
 }
 
 export async function endStaffSession(c: Context): Promise<void> {

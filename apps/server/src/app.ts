@@ -3,7 +3,7 @@ import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { logger } from "hono/logger";
 import { inlineScriptHashes } from "./csp.ts";
-import { errorAnswer } from "./errorAnswer.ts";
+import { errorAnswer, errorLogLine } from "./errorAnswer.ts";
 import { crossSiteGuard } from "./guard/crossSiteGuard.ts";
 import { addressLimits } from "./guard/limits.ts";
 import { printRedacted } from "./logRedact.ts";
@@ -47,13 +47,14 @@ export const app = new Hono()
     }
   })
   // Requests another site's page starts are refused (guard/crossSite.ts), then the limits per
-  // address (guard/rateLimit.ts, by method and path). Both before any route, so a refusal costs
-  // no database call.
+  // address (guard/rateLimit.ts, by method and path), then the body limit, so a refused
+  // oversized request still counts against its address. All before any route, so a refusal
+  // costs no database call.
   .use("/api/*", crossSiteGuard)
+  .use("/api/*", addressLimits)
   // The largest real body is a full set of body marks, about 400 KB; a bigger one is refused
   // before it is read whole.
   .use("/api/*", bodyLimit({ maxSize: maxBodyBytes, onError: (c) => c.json(tooLarge, 413) }))
-  .use("/api/*", addressLimits)
   .get("/api/health", (c) => c.json({ ok: true, partners: partnerStatus() }))
   .route("/api/patient", patient)
   .route("/api/intake", intake)
@@ -61,11 +62,12 @@ export const app = new Hono()
   .route("/api/pins", pins)
   .route("/api/booking", booking)
   .route("/api/clinic", clinic)
-  // The full error goes to the log; the client gets `errorAnswer`'s words, never a database's.
+  // The log gets one line without the error's message (`errorLogLine`: a database or model
+  // error can quote patient words or a key); the client gets `errorAnswer`'s words.
   .onError((error, c) => {
     const answer = errorAnswer(error);
 
-    if (answer.status >= 500 && answer.status !== 503) console.error(error);
+    if (answer.status >= 500) console.error(errorLogLine(c.req.method, c.req.routePath, error));
 
     return c.json(answer.body, answer.status);
   });

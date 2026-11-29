@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { app } from "../app.ts";
+import { reportRetryAllowed } from "./limits.ts";
 import { rateLimits } from "./rateLimit.ts";
 
 // Through the whole app, with no database: the guards answer before any route runs, and the
@@ -55,4 +56,30 @@ test("with no proxy named, a made-up address header gets no fresh allowance", as
   }
 
   assert.equal((await login("203.0.113.99")).status, 429, "a new header value is the same client");
+});
+
+test("an oversized write still counts against its address: the limit comes before the body limit", async () => {
+  delete process.env.RATE_LIMITS;
+  process.env.CLIENT_ADDRESS_HEADER = "CF-Connecting-IP";
+  // Only this test uses the rule, so its limiter is built from this number.
+  rateLimits.demoLogin.limit = 2;
+
+  const big = () =>
+    app.request("/api/clinic/demo-login", {
+      method: "POST",
+      headers: { "content-type": "application/json", "cf-connecting-ip": "198.51.100.77" },
+      body: "x".repeat(1024 * 1024 + 1),
+    });
+
+  assert.equal((await big()).status, 413);
+  assert.equal((await big()).status, 413);
+  assert.equal((await big()).status, 429, "the third refused oversized request is over the limit");
+});
+
+test("a report job is restarted from the clinic's page at most six times an hour per intake", () => {
+  const allowed = Array.from({ length: 8 }, (_, n) => reportRetryAllowed("intake-a", n * 60_000));
+
+  assert.deepEqual(allowed, [true, true, true, true, true, true, false, false]);
+  assert.equal(reportRetryAllowed("intake-b", 8 * 60_000), true, "another intake has its own");
+  assert.equal(reportRetryAllowed("intake-a", 61 * 60_000), true, "the hour moves on");
 });

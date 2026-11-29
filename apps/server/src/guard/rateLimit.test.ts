@@ -100,3 +100,41 @@ test("the table holds the agreed limits", () => {
 
   for (const limit of Object.values(rateLimits)) assert.equal(limit.windowMs, 600_000);
 });
+
+test("an attempt counted first and given back costs nothing; many at once can't all pass", () => {
+  const limiter = createLimiter({ limit: 3, windowMs: 1000 });
+
+  // Three logins in flight at once each count before their password is checked: a fourth is
+  // refused even though none has finished.
+  for (let at = 0; at < 3; at++) assert.equal(limiter.take("a", at).ok, true);
+  assert.equal(limiter.take("a", 3).ok, false, "the fourth at once is refused");
+
+  // All three were right: each gives its attempt back.
+  for (let at = 0; at < 3; at++) limiter.release("a", at);
+  assert.equal(limiter.size(), 0);
+
+  for (let at = 10; at < 13; at++) assert.equal(limiter.take("a", at).ok, true);
+
+  limiter.release("a", 99);
+  assert.equal(limiter.take("a", 14).ok, false, "releasing a time never counted gives nothing");
+});
+
+test("filling the table with new keys can't push out a blocked or nearly blocked key", () => {
+  const limiter = createLimiter({ limit: 8, windowMs: 1_000_000 }, 100);
+
+  for (let at = 0; at < 8; at++) limiter.hit("victim", at);
+
+  for (let at = 8; at < 12; at++) limiter.hit("half", at);
+  assert.equal(limiter.blocked("victim", 20).ok, false);
+
+  // Ten thousand one-hit keys (other emails), each newer than the victim's hits.
+  for (let key = 0; key < 10_000; key++) limiter.hit(`filler${key}`, 100 + key);
+
+  assert.equal(limiter.size(), 100);
+  assert.equal(limiter.blocked("victim", 20_000).ok, false, "the blocked key is still blocked");
+  limiter.hit("half", 20_001);
+  limiter.hit("half", 20_002);
+  limiter.hit("half", 20_003);
+  limiter.hit("half", 20_004);
+  assert.equal(limiter.blocked("half", 20_005).ok, false, "the half-way key kept its count");
+});
