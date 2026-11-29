@@ -83,7 +83,7 @@ test("the address is Cloudflare's when present, else the socket's, and never lon
 
 test("the table holds the agreed limits", () => {
   assert.equal(rateLimits.patientStart.limit, 40);
-  assert.equal(rateLimits.staffLogin.limit, 20);
+  assert.equal(rateLimits.staffLogin.limit, 40);
   assert.equal(rateLimits.staffLoginFailures.limit, 8);
   assert.equal(rateLimits.demoLogin.limit, 60);
   assert.equal(rateLimits.writes.limit, 600);

@@ -15,8 +15,11 @@ const tenMinutes = 10 * 60_000;
 export const rateLimits = {
   /** `POST /api/patient/start`, per address. */
   patientStart: { limit: 40, windowMs: tenMinutes },
-  /** `POST /api/clinic/login`, per address, every attempt. */
-  staffLogin: { limit: 20, windowMs: tenMinutes },
+  /**
+   * `POST /api/clinic/login`, per address, every attempt. 40, not 20: one `verify.ts all` signs in
+   * with a password 10 times, and a venue shares one address; guessing is held by the next line.
+   */
+  staffLogin: { limit: 40, windowMs: tenMinutes },
   /** `POST /api/clinic/login`, per address and email, failed attempts only (password guessing). */
   staffLoginFailures: { limit: 8, windowMs: tenMinutes },
   /** `POST /api/clinic/demo-login`, per address. */
