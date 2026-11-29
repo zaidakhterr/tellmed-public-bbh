@@ -34,7 +34,10 @@ Body pictures drawn from BodyParts3D, © The Database Center for Life Science, l
 [CC Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
 
 - **Sign-in by phone number.** The patient enters a phone number and follows a link. With Vonage
-  keys the link is texted and not shown; without them it is shown on the screen.
+  keys the link is texted and not shown; without them it is shown on the screen. The link is good
+  for 30 minutes and starts a session that lasts until the patient signs out, or 90 days without a
+  visit. Signed in, the call screen shows what the clinic has on file (name, phone, date of birth
+  and age, height, weight) and a Sign out button.
 - **A spoken or typed intake.** Tilda asks one question at a time in a fixed order (what, where,
   since when, how it feels, how strong, what helps, other symptoms, medicines, allergies, then
   name, date of birth, height and weight), in English or German. Replies stream onto the screen.
@@ -111,7 +114,8 @@ pnpm db:migrate   # prints the schema and the migrations it applied
 pnpm db:seed      # the fictional clinic "demo": doctors, patients, appointments, reports
 ```
 
-Both are safe to run again. The seed prints a sign-in link path for each seeded patient.
+Both are safe to run again. The seed prints a sign-in link path for each seeded patient, good
+for 24 hours.
 
 ### 4. Run
 
@@ -267,8 +271,9 @@ scripts that drew and checked it, with what a re-run needs, are in `f13-diagram/
 - **The emergency check can miss.** It is a bilingual phrase list plus one yes/no model call: a
   safety net for obvious cases, not a triage system.
 - **The phone number is the only factor.** With Vonage keys the sign-in link is only texted (to
-  `PUBLIC_ORIGIN`; in production without it no text is sent), and it is a bearer token for 24
-  hours: whoever has the phone, or the text, has the session. Without keys, or with
+  `PUBLIC_ORIGIN`; in production without it no text is sent), and it is a bearer token for 30
+  minutes: whoever has the phone, or the text, gets a session. A session lasts until sign-out or
+  90 days without a visit, so whoever holds a signed-in phone stays signed in. Without keys, or with
   `SIGNIN_LINK_ON_SCREEN=true`, the link is shown on the screen, so whoever types a phone number
   gets that patient's session. A text from the live demo has reached a real phone, but delivery
   reports are not read, so a text the carrier drops goes unnoticed.

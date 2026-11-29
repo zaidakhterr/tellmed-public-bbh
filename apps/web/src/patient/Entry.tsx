@@ -1,6 +1,6 @@
 import { CallIcon } from "@hugeicons/core-free-icons";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { toast } from "sonner";
 import { Icon } from "@/components/Icon.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -11,7 +11,15 @@ import { useLanguage, useStrings } from "../i18n/index.ts";
 import { primeAudio } from "../voice/index.ts";
 import { strings } from "./entry-strings.ts";
 
-type Me = { name: string | null; clinicSlug: string };
+type Me = {
+  name: string | null;
+  clinicSlug: string;
+  phone: string;
+  dateOfBirth: string | null;
+  age: number | null;
+  heightCm: number | null;
+  weightKg: number | null;
+};
 
 type Appointment = { id: string; startsAt: string; doctor: string };
 
@@ -66,6 +74,14 @@ function rememberCalling(slug: string) {
   }
 }
 
+function forgetCalling() {
+  try {
+    sessionStorage.removeItem(callingKey);
+  } catch {
+    // Storage blocked: nothing was kept.
+  }
+}
+
 function takeCalling(slug: string): boolean {
   try {
     const calling = sessionStorage.getItem(callingKey) === slug;
@@ -96,6 +112,14 @@ export function CallScreen({ slug }: { slug: string }) {
   const [loaded, setLoaded] = useState<Loaded>({ kind: "loading" });
   const [step, setStep] = useState<"call" | "phone" | "connecting">("call");
   const forwarded = useRef(false);
+  // `?link=expired`: the server sent an expired sign-in link back here. Kept for this visit, the
+  // marker itself leaves the address.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [linkExpired] = useState(() => searchParams.get("link") === "expired");
+
+  useEffect(() => {
+    if (searchParams.has("link")) setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   useEffect(() => {
     load(slug).then(setLoaded, () => setLoaded({ kind: "missing" }));
@@ -142,6 +166,21 @@ export function CallScreen({ slug }: { slug: string }) {
     void open(true);
   }
 
+  /** The session ends on the server; the screen then loads again, signed out. */
+  async function signOut() {
+    try {
+      // A POST through the API client also drops the early answers of the first load (early.ts).
+      const response = await api.patient.logout.$post();
+
+      if (!response.ok) throw await failure(response);
+      forgetCalling();
+      setStep("call");
+      setLoaded(await load(slug));
+    } catch {
+      toast.error(t.failed, { id: "sign-out-failed" });
+    }
+  }
+
   if (loaded.kind === "loading") return <Screen late>{t.loading}</Screen>;
 
   if (loaded.kind === "missing") return <Screen>{t.unknownClinic}</Screen>;
@@ -158,6 +197,11 @@ export function CallScreen({ slug }: { slug: string }) {
           {me?.name ? `${t.hello}, ${me.name}. ` : ""}
           {t.welcome}
         </p>
+        {linkExpired && !me && (
+          <p className="text-base text-pretty" role="status" data-testid="link-expired">
+            {t.linkExpired}
+          </p>
+        )}
       </header>
 
       {step === "phone" ? (
@@ -187,7 +231,12 @@ export function CallScreen({ slug }: { slug: string }) {
         </div>
       )}
 
-      {appointments.length > 0 && step !== "phone" && <Appointments appointments={appointments} />}
+      {step !== "phone" && (
+        <div className="grid gap-4">
+          {appointments.length > 0 && <Appointments appointments={appointments} />}
+          {me && <Details me={me} onSignOut={signOut} />}
+        </div>
+      )}
     </main>
   );
 }
@@ -330,6 +379,90 @@ function Appointments({ appointments }: { appointments: Appointment[] }) {
           </li>
         ))}
       </ul>
+    </section>
+  );
+}
+
+/** `YYYY-MM-DD` as a date in the reader's language, read as a calendar day (no time zone). */
+function longDate(day: string, locale: string): string {
+  const [year = 0, month = 1, date = 1] = day.split("-").map(Number);
+
+  return new Intl.DateTimeFormat(locale, { dateStyle: "long", timeZone: "UTC" }).format(
+    new Date(Date.UTC(year, month - 1, date)),
+  );
+}
+
+/**
+ * What the clinic has on file, read-only: only the fields that are known (a patient new to the
+ * clinic sees their phone number), and the way to sign out on this phone.
+ */
+function Details({ me, onSignOut }: { me: Me; onSignOut: () => Promise<void> }) {
+  const t = useStrings(strings);
+  const { language } = useLanguage();
+  const locale = language === "de" ? "de-DE" : "en-GB";
+  const [busy, setBusy] = useState(false);
+
+  const unit = (value: number, name: string, unitDisplay: "long" | "short") =>
+    new Intl.NumberFormat(locale, { style: "unit", unit: name, unitDisplay }).format(value);
+
+  const fields: { key: string; label: string; value: string | undefined }[] = [
+    { key: "name", label: t.name, value: me.name ?? undefined },
+    { key: "phone", label: t.phone, value: me.phone },
+    {
+      key: "date-of-birth",
+      label: t.born,
+      value: me.dateOfBirth === null ? undefined : longDate(me.dateOfBirth, locale),
+    },
+    { key: "age", label: t.age, value: me.age === null ? undefined : unit(me.age, "year", "long") },
+    {
+      key: "height",
+      label: t.height,
+      value: me.heightCm === null ? undefined : unit(me.heightCm, "centimeter", "short"),
+    },
+    {
+      key: "weight",
+      label: t.weight,
+      value: me.weightKg === null ? undefined : unit(me.weightKg, "kilogram", "short"),
+    },
+  ];
+
+  async function signOut() {
+    setBusy(true);
+    await onSignOut();
+    setBusy(false);
+  }
+
+  return (
+    <section
+      className="grid gap-3 rounded-xl bg-card p-5 ring-1 ring-foreground/6"
+      aria-labelledby="your-details"
+      data-testid="your-details"
+    >
+      <h2 id="your-details" className="text-sm font-medium">
+        {t.details}
+      </h2>
+      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+        {fields.flatMap(({ key, label, value }) =>
+          value === undefined
+            ? []
+            : [
+                <div key={key} className="contents" data-testid={`detail-${key}`}>
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+                </div>,
+              ],
+        )}
+      </dl>
+      <p className="text-sm text-pretty text-muted-foreground">{t.detailsNote}</p>
+      <Button
+        variant="outline"
+        className="h-11 justify-self-start px-5"
+        data-testid="sign-out"
+        disabled={busy}
+        onClick={signOut}
+      >
+        {t.signOut}
+      </Button>
     </section>
   );
 }

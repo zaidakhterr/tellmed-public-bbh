@@ -457,9 +457,26 @@ with keys and the switch off it never is, also when the text failed or the cap h
 The screen shows the link when it has one; texted without one, "open it on your phone"
 (`[data-testid="link-on-phone"]`); not texted without one, a line under the form to try again
 in a few minutes (`[data-testid="not-texted"]`), the form still usable),
-`GET /link/:token`, `GET /me`, `GET /appointments`, and `POST /intake` (`{ language }`; the
-patient's open intake or a new one), after which the screen goes to `/c/:slug/intake/:intakeId`.
-Phones are stored in international form (`+` and digits).
+`GET /link/:token`, `POST /logout`, `GET /me`, `GET /appointments`, and `POST /intake`
+(`{ language }`; the patient's open intake or a new one), after which the screen goes to
+`/c/:slug/intake/:intakeId`. Phones are stored in international form (`+` and digits).
+
+The link and the session are two things (`patient/sessionRules.ts`, pure and tested). A link from
+`/start` is good for 30 minutes and may be opened more than once in that time (a message app
+fetches it for its preview before the person taps it). Opening a good one starts a **patient
+session** (`patient_sessions`, migration `006_patient_sessions.sql`: the SHA-256 of a new random
+token, the patient, created, last seen, expiry), sets that token as `tm_patient` and redirects to
+`/c/<slug>`. An expired link redirects to `/c/<slug>?link=expired`, where the signed-out call
+screen says in one line that it expired and to enter the number again
+(`[data-testid="link-expired"]`; the marker then leaves the address); an unknown token answers
+401. A session lasts 90 days; a use more than a day after its last renewal (`last_seen_at`, written
+only then) pushes its end and the cookie's 90 days out again. A `tm_patient` cookie from before
+sessions held a link token and finds no session: signed out. `POST /logout` deletes the session
+row and clears the cookie; signed out it answers 204 all the same, and it never touches
+`tm_staff`. `GET /me` answers the session's patient and what the clinic has on file:
+`dateOfBirth`, `age` (the clinic's rule, `db/patientAge.ts`, shared with the appointment page:
+from the date of birth in the clinic's zone, else the newest stated `facts.age`), `heightCm`,
+`weightKg`, each `null` until known.
 
 The call screen (`patient/Entry.tsx`, `CallScreen`; `Home.tsx` shows it for `demo`, keeping
 `/?atlas`): the clinic's name, one line and a round call button with a soft ring (an attention
@@ -468,7 +485,13 @@ and navigates with router state `{ call }`: when audio was allowed, the intake s
 itself and speaks the greeting (once; the state is cleared, so a reload doesn't). Not signed in,
 the tap reveals the phone number step and then the shown link; following it is a full page load,
 so a session marker (`tellmed.calling`) sends the link's `/c/<slug>` on into the intake, where a
-large "Start talking" button asks for the tap. The patient's appointments stay listed below.
+large "Start talking" button asks for the tap. The patient's appointments stay listed below, and
+under them, signed in, one quiet card "Your details" (`[data-testid="your-details"]`, read-only):
+the fields `/me` has (`detail-name`, `detail-phone`, `detail-date-of-birth`, `detail-age`,
+`detail-height`, `detail-weight`; a patient new to the clinic sees the phone), a line that the
+clinic uses them for the file, and Sign out (`[data-testid="sign-out"]`, 44 px). Sign out posts
+through the API client, which also drops the early answers (`src/early.ts`), forgets
+`tellmed.calling` and loads the screen again, signed out.
 
 ### Conversation
 
@@ -691,7 +714,8 @@ back depends on the final `action` (offered times and emergencies can't). Later 
 - `pnpm db:migrate`: applies `apps/server/src/db/migrations/*.sql` in name order, once each
   (recorded in a `migrations` table). `pnpm db:seed`: the fictional clinic `demo` ("Lindenpark
   Clinic", reports in English, every seeded conversation, report, summary, quote and pin note in
-  English), safe to run again; prints a fresh sign-in link path per patient (`/api/patient/link/<token>`) and the open
+  English), safe to run again; prints a fresh sign-in link path per patient (`/api/patient/link/<token>`, good for 24 hours,
+  not the texted 30 minutes, since a developer may use it long after the seed ran) and the open
   intake's id. Doctors work 08:00 to 18:00 on weekdays (Dr. Brandt also 09:00 to 13:00 at the
   weekend); a re-run updates the hours already there. It places about fifteen appointments from
   three days before the day it runs to nine days after (moved on a re-run; a day the doctor doesn't
@@ -733,8 +757,10 @@ back depends on the final `action` (offered times and emergencies can't). Later 
   clinicSlug, name, phone, language), `requireStaff` sets `c.var.staff` (id, clinicId, clinicName, name, email, role, doctorId),
   `requireEither` sets whichever is signed in; each answers 401 JSON otherwise. Type a route's chain
   with `new Hono<PatientEnv>()` (or `StaffEnv`, `EitherEnv`) or put the middleware on the route.
-  The patient's link token is the `tm_patient` cookie (24 hours, `createPatientLink`); staff log
-  in at `POST /api/clinic/login` and get `tm_staff` (7 days). Only SHA-256 hashes of tokens are
+  A patient's texted link (`createPatientLink(patientId, minutes = 30)`) starts a patient session
+  when opened (`startPatientSession`): `tm_patient` holds the session's own token for 90 days,
+  renewed by a use over a day after the last renewal (see Patient entry); `endPatientSession`
+  signs out. Staff log in at `POST /api/clinic/login` and get `tm_staff` (7 days). Only SHA-256 hashes of tokens are
   stored; passwords use scrypt.
 - `pnpm check` runs Biome and oxlint with the anti-slop rules. Fix findings in the code; never
   suppress a rule or add a cast to quiet it. A type assertion needs a `// SAFETY:` comment.

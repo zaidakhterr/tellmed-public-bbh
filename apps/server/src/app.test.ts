@@ -47,3 +47,33 @@ test("/api/voice/token needs a signed-in patient or staff member", async () => {
 
   assert.equal(response.status, 401);
 });
+
+test("signing a patient out answers 204 and clears the cookie, also when signed out", async () => {
+  const response = await client.patient.logout.$post();
+  const cookie = response.headers.get("set-cookie") ?? "";
+
+  assert.equal(response.status, 204);
+  assert.match(cookie, /^tm_patient=;/);
+  assert.match(cookie, /Max-Age=0/);
+  assert.match(cookie, /Path=\//);
+});
+
+test("a patient's sign-out leaves a staff session alone", async () => {
+  const response = await client.patient.logout.$post(undefined, {
+    headers: { cookie: "tm_staff=staff-session-token" },
+  });
+
+  const cookies = response.headers.getSetCookie();
+
+  assert.equal(response.status, 204);
+  assert.equal(
+    cookies.some((each) => each.startsWith("tm_staff=")),
+    false,
+  );
+});
+
+test("/api/patient/me answers 401 without a session", async () => {
+  const response = await client.patient.me.$get();
+
+  assert.equal(response.status, 401);
+});

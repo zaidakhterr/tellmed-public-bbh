@@ -676,7 +676,8 @@ if (import.meta.main) {
   );
 
   for (const p of patients) {
-    console.log(`${p.name}: /api/patient/link/${await createPatientLink(p.id)}`);
+    // A developer may use these links long after the seed ran: 24 hours, not the texted 30 minutes.
+    console.log(`${p.name}: /api/patient/link/${await createPatientLink(p.id, 24 * 60)}`);
   }
 
   console.log(`open intake (${openPatient.name}): ${openIntakeId}`);

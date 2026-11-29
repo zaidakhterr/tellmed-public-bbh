@@ -1,12 +1,17 @@
 # Sessions and sign-in
 
-A patient signs in by opening the link the clinic texts them: the link's token becomes their
-session cookie and they land on their clinic's page. Clinic staff sign in with email and password
+A patient signs in by opening the link the clinic texts them (good for 30 minutes, more than once):
+it starts a session of its own (90 days, renewed with use) and they land on their clinic's page,
+which shows their details and Sign out. An expired link lands there with a line saying so. Clinic staff sign in with email and password
 and sign out again. Both sessions are checked by the server on every protected route.
 
 ## Sub-features
 
-- `patient-link` opening `/api/patient/link/<token>` sets the `tm_patient` cookie and lands on `/c/demo`.
+- `patient-link` opening `/api/patient/link/<token>` sets the `tm_patient` cookie (a session token, not the link's) and lands on `/c/demo`.
+- `patient-session` a `patient_sessions` row ending in 90 days; a use over a day after the last renewal pushes it out again.
+- `patient-details` the call screen's "Your details" card names the patient and the age from the date of birth.
+- `patient-logout` Sign out deletes the row; `/api/patient/me` answers 401, also with the old cookie value.
+- `link-expiry` a link from `/start` is good for 30 minutes and twice in a row; expired, it redirects to `/c/demo?link=expired` and the screen shows `link-expired`. A link token as the cookie does not sign in.
 - `patient-me` `/api/patient/me` names the signed-in patient; 401 before sign-in.
 - `bad-link` an unknown or expired token answers 401 and sets nothing.
 - `staff-login` the form at `/clinic` with the demo login starts a session (`tm_staff`, a `staff_sessions` row).
@@ -30,8 +35,22 @@ Preconditions:
 - **Patient link.** `ctx.signInPatient("Sara Yilmaz")` opens the seeded link in the page. The URL
   ends `/c/demo`, the page shows an H1, `/api/patient/me` names Sara Yilmaz. Shot
   `patient-landed`.
-- **Cookie and row.** `ctx.context.cookies()` has `tm_patient`, httpOnly, SameSite Lax.
-  `patient_links` has a row for Sara Yilmaz (only the token's SHA-256 hash is stored).
+- **Cookie and row.** `ctx.context.cookies()` has `tm_patient`, httpOnly, SameSite Lax, 90 days,
+  and its value is not the link's token. `patient_sessions` has a row for Sara Yilmaz ending in
+  90 days.
+- **Details.** `[data-testid="your-details"]` shows `detail-name` (Sara Yilmaz), `detail-age` (the
+  age by SQL from her date of birth in the clinic's zone), `detail-date-of-birth` and `sign-out`.
+  Shot `details-card`. A reload keeps her signed in.
+- **Renewal.** SQL sets `last_seen_at` two days back and the end ten days out; `/api/patient/me`
+  answers 200 with `set-cookie`, and the row ends in 90 days again.
+- **Sign out.** Click `sign-out`: the card goes, the call button stays, `/api/patient/me` answers
+  401, the row is gone, a reload is still signed out, and the saved cookie value replayed answers
+  401. Shot `signed-out`.
+- **Link expiry.** A link from `POST /api/patient/start` (refused when Vonage has keys) is stored
+  for 30 minutes and answers 302 to `/c/demo` twice; its token as the cookie answers 401. SQL ages
+  it (in the run's own schema); it then answers 302 to `/c/demo?link=expired` with no cookie, and
+  the page shows `[data-testid="link-expired"]` with the marker gone from the address. Shot
+  `link-expired`.
 - **Wrong password.** `ctx.signInStaff(email, "not-the-password", true)`: the form shows "Wrong
   email or password."; `/api/clinic/me` still answers 401. Shot `staff-wrong-password`.
 - **Staff login.** `ctx.signInStaff()` fills `#clinic-email` and `#clinic-password` and submits;
@@ -43,7 +62,7 @@ Preconditions:
 
 ## Gotchas
 
-- Seeded links last 24 hours from launch; the doctor fails after 23.5 h. Launch a new run.
+- Seeded links last 24 hours from launch (the seed asks for 24 hours; a texted link lasts 30 minutes); the doctor fails after 23.5 h. Launch a new run.
 - `/api/patient/link/<token>` must be opened on the web origin (through Vite's proxy), or the
   cookie is set for the API port and the app never sees it.
 - The wrong-password line and the Sign out button are matched by their English or German copy,

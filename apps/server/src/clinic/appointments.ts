@@ -1,6 +1,7 @@
 /** Queries behind the clinic portal. Every one is filtered by the staff member's clinic. */
 import { withSql } from "@tellmed/partners/postgres";
 import { z } from "zod";
+import { patientAgeSql } from "../db/patientAge.ts";
 import type { IntakeStatus } from "../intake/stage.ts";
 import { appointmentAccess, type StaffViewer } from "./access.ts";
 
@@ -179,10 +180,7 @@ export async function appointmentDetail(
     (sql) => sql<DetailRow[]>`
       select ${sql.unsafe(appointmentColumns)}, i.report, i.facts, i.language as "intakeLanguage",
              p.phone, to_char(p.date_of_birth, 'YYYY-MM-DD') as "dateOfBirth",
-             coalesce(
-               extract(year from age((now() at time zone c.timezone)::date, p.date_of_birth))::int,
-               case when i.facts->>'age' ~ '^[0-9]{1,3}$' then (i.facts->>'age')::int end
-             ) as age,
+             ${sql.unsafe(patientAgeSql("i.facts"))} as age,
              p.height_cm as "heightCm", p.weight_kg::float8 as "weightKg"
       from ${sql.unsafe(appointmentTables)}
       where a.clinic_id = ${clinicId} and a.id = ${appointmentId}
