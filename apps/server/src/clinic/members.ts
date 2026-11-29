@@ -15,6 +15,7 @@ import {
   type MemberRefusal,
   nextMember,
   normaliseEmail,
+  refuseAdd,
 } from "./memberRules.ts";
 
 export type Member = {
@@ -90,7 +91,11 @@ export type AddResult =
  * but nothing is created (`emailOutcome`): the admin can't learn which addresses other clinics
  * use. The doctor rules run first, so that case is refused exactly as a fresh email would be.
  */
-export async function addMember(clinicId: string, input: NewMember): Promise<AddResult> {
+export async function addMember(
+  clinicId: string,
+  actorId: string,
+  input: NewMember,
+): Promise<AddResult> {
   const password = firstPassword();
   const passwordHash = await hashPassword(password);
   const email = normaliseEmail(input.email);
@@ -98,6 +103,18 @@ export async function addMember(clinicId: string, input: NewMember): Promise<Add
 
   return withSql((sql) =>
     sql.begin(async (tx: TransactionSql): Promise<AddResult> => {
+      // The actor is still an admin: checked under the same lock a role change takes.
+      const admins = await tx<{ id: string }[]>`
+        select id from staff where clinic_id = ${clinicId} and role = 'admin' for update
+      `;
+
+      const notAdmin = refuseAdd(
+        actorId,
+        admins.map((a) => a.id),
+      );
+
+      if (notAdmin) return { kind: "refused", refusal: notAdmin };
+
       // Locks the doctors, so two adds can't link the same doctor.
       await tx`select id from doctors where clinic_id = ${clinicId} for update`;
 

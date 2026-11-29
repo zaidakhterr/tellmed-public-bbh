@@ -8,6 +8,7 @@ import {
   type MemberOutcome,
   type MemberRefusal,
   nextMember,
+  refuseAdd,
 } from "./memberRules.ts";
 
 const admin = "a0000000-0000-4000-8000-000000000001";
@@ -75,4 +76,11 @@ test("a new account's email: free is created, own clinic's is refused, another's
   ];
 
   for (const [holder, outcome] of cases) assert.equal(emailOutcome(ownClinic, holder), outcome);
+});
+
+test("adding an account: only an admin of the clinic at that moment", () => {
+  assert.equal(refuseAdd(admin, [admin, second]), undefined);
+  // Demoted or removed between the request's role check and the insert.
+  assert.equal(refuseAdd(member, [admin, second]), "not_admin");
+  assert.equal(refuseAdd(admin, []), "not_admin");
 });

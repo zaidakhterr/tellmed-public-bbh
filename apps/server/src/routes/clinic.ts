@@ -157,15 +157,14 @@ export const clinic = new Hono()
     return c.json({ you: id, members, doctors });
   })
   .post("/members", requireStaff, requireAdmin, zValidator("json", newMember), async (c) => {
-    const result = await addMember(c.var.staff.clinicId, c.req.valid("json"));
+    const { clinicId, id } = c.var.staff;
+    const result = await addMember(clinicId, id, c.req.valid("json"));
 
     if (result.kind === "email_taken") {
       return c.json({ error: "this email can't be used", code: "email_taken" as const }, 409);
     }
 
-    if (result.kind === "refused") {
-      return c.json({ error: "refused", code: result.refusal }, 409);
-    }
+    if (result.kind === "refused") return c.json(...refused(result.refusal));
 
     return c.json({ member: result.member, password: result.password }, 201);
   })

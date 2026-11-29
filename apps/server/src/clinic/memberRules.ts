@@ -53,6 +53,14 @@ export function refuseChange(
   return undefined;
 }
 
+/**
+ * Whether `actorId` may add an account, given the clinic's admins read under lock in the same
+ * transaction: an admin demoted or removed after the request's role check is refused here.
+ */
+export function refuseAdd(actorId: string, admins: readonly string[]): MemberRefusal | undefined {
+  return admins.includes(actorId) ? undefined : "not_admin";
+}
+
 export type ClinicDoctorAccount = { id: string; accountId: string | null };
 
 /**
