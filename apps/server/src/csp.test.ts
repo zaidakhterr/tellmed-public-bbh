@@ -59,3 +59,15 @@ test("scripts run only from this origin, the given hashes and the worklet's blob
 
   assert.ok(!policy.get("script-src")?.includes("'unsafe-inline'"));
 });
+
+test("styles come from this origin only: nothing inline, no split into element and attribute", () => {
+  const policy = contentSecurityPolicy(["'sha256-a'"]);
+
+  assert.deepEqual(directives(policy).get("style-src"), ["'self'"]);
+  assert.ok(!policy.includes("'unsafe-inline'"));
+  assert.ok(!policy.includes("unsafe-hashes"));
+  assert.deepEqual(
+    [...directives(policy).keys()].filter((name) => name.startsWith("style-src-")),
+    [],
+  );
+});

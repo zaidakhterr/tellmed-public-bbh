@@ -25,8 +25,10 @@ export function inlineScriptHashes(html: string): string[] {
  * - `script-src`: the app's own files, the inline scripts of index.html by hash, and `blob:` for
  *   the microphone's capture worklet, which `voice/engine.ts` loads from a Blob URL (a worklet
  *   module is checked against `script-src`). No `'unsafe-inline'`, no eval, no WebAssembly.
- * - `style-src 'unsafe-inline'`: sonner puts its styles in a `<style>` element at run time, and
- *   React and Base UI set positions and sizes in `style`. Styles can't run code.
+ * - `style-src 'self'`: stylesheets from this origin only; no `<style>` element and no `style`
+ *   attribute in markup. Sonner's own `<style>` is taken out at build and its rules come as a file
+ *   (`apps/web/build/sonnerStyles.ts`). React and Base UI set positions and sizes through the
+ *   element's style object, which the policy doesn't cover. The body pictures carry no `style`.
  * - `connect-src`: the API (same origin) and Gradium's realtime speech, which the browser opens
  *   itself as `wss://api.gradium.ai/api/speech/{asr,tts}` with a temporary token.
  * - Images, fonts (Geist, built into `assets/`) and the manifest come from this origin only.
@@ -35,7 +37,7 @@ export function contentSecurityPolicy(scriptHashes: readonly string[]): string {
   const directives: [string, ...string[]][] = [
     ["default-src", "'self'"],
     ["script-src", "'self'", ...scriptHashes, "blob:"],
-    ["style-src", "'self'", "'unsafe-inline'"],
+    ["style-src", "'self'"],
     ["img-src", "'self'"],
     ["font-src", "'self'"],
     ["connect-src", "'self'", "wss://api.gradium.ai"],
