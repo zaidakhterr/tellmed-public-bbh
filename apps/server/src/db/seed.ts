@@ -402,6 +402,7 @@ const openPatient = { id: seedId(4, 3), name: "Sara Yilmaz" };
 /** Whether this database still holds the earlier, German seed: its seeded intakes are German. */
 async function holdsGermanSeed(sql: TransactionSql): Promise<boolean> {
   const ids = completedIntakes.map((i) => i.id);
+
   const german = await sql`
     select 1 from intakes where id = any(${ids}::uuid[]) and language = 'de' limit 1
   `;
@@ -489,6 +490,7 @@ async function seedStaff(sql: TransactionSql): Promise<void> {
   ];
 
   const ids = accounts.map((a) => a.id);
+
   const stored = await sql<{ id: string; name: string }[]>`
     select id::text, name from staff where id = any(${ids}::uuid[])
   `;
