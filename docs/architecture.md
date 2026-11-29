@@ -149,7 +149,8 @@ Intakes and appointments also carry their clinic's id; those lines are left out 
 
 - **Sessions** are cookies holding a random token; only its SHA-256 hash is stored
   (`patient_sessions`, `staff_sessions`). A patient's texted link (`patient_links`, also hashed)
-  is good for 30 minutes and starts a patient session when opened; that session lasts 90 days
+  is good for 30 minutes; opening it signs nobody in until the person presses Continue on a page
+  that names the clinic, which starts a patient session; that session lasts 90 days
   and is renewed by a use over a day after the last renewal, until the patient signs out. Staff passwords are stored as scrypt hashes.
 - **`intakes.facts`** holds what the patient has said so far (complaint, location, onset, …) and
   the engine's two flags: which questions were already asked, and where the body picture stands.
@@ -215,7 +216,8 @@ sequenceDiagram
   but never saved or spoken; the single `final` event is the authority. Fixed lines (the body
   picture request, the offer of times) are sent at once without waiting for the model.
 - **The turn is saved even if the browser stops reading**, and each intake runs one turn at a
-  time (`intake/inflight.ts`). If the stream breaks, the screen reloads the intake and never
+  time (`intake/inflight.ts` in the process, a Postgres advisory lock in `intake/turnLock.ts`
+  across instances). If the stream breaks, the screen reloads the intake and never
   sends the turn twice.
 - **The body picture** is asked for by the second patient turn. The times are offered only when
   every question was asked and the picture is marked or declined. After the offer, the patient's
