@@ -40,10 +40,11 @@ if (existsSync(raw)) {
 const reference = values.ref ? new Uint8Array(await readFile(values.ref)) : undefined;
 const at = new Date().toISOString();
 
+await mkdir(join(stage, "raw"), { recursive: true });
+
 try {
   const picture = await espresso.draw(words, { reference, labels: values.labels });
 
-  await mkdir(join(stage, "raw"), { recursive: true });
   await writeFile(raw, picture.svg);
   await appendFile(
     join(stage, "requests.jsonl"),
