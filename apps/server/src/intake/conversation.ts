@@ -156,16 +156,16 @@ async function continueTurn(
         order by id desc limit 1`;
 
       const replies = last
-        ? await tx<{ text: string; at: Date }[]>`
-            select text, created_at as at from intake_turns
+        ? await tx<{ text: string; ageMs: number }[]>`
+            select text, (extract(epoch from now() - created_at) * 1000)::float8 as "ageMs"
+            from intake_turns
             where intake_id = ${intakeId} and id > ${last.id} order by id`
         : [];
 
       const honoured = mayContinue({
         parts,
-        replies: replies.map((reply) => ({ text: reply.text, at: reply.at.getTime() })),
+        replies,
         kept: keptLines,
-        now: Date.now(),
       });
 
       if (!last || !honoured) {

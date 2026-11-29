@@ -33,26 +33,24 @@ test("both refusals are worded in English and German", () => {
 });
 
 test("a continuation is honoured for a fresh question, at most eight times per turn", () => {
-  const now = 1_000_000;
-  const replies = [{ text: "Where does it hurt?", at: now - 1500 }];
+  const replies = [{ text: "Where does it hurt?", ageMs: 1500 }];
 
-  assert.equal(mayContinue({ parts: 0, replies, kept: [], now }), true);
+  assert.equal(mayContinue({ parts: 0, replies, kept: [] }), true);
   // The reply had not been saved yet (the turn before failed): the words are appended.
-  assert.equal(mayContinue({ parts: 0, replies: [], kept: [], now }), true);
-  assert.equal(mayContinue({ parts: continueLimits.parts - 1, replies, kept: [], now }), true);
-  assert.equal(mayContinue({ parts: continueLimits.parts, replies, kept: [], now }), false);
+  assert.equal(mayContinue({ parts: 0, replies: [], kept: [] }), true);
+  assert.equal(mayContinue({ parts: continueLimits.parts - 1, replies, kept: [] }), true);
+  assert.equal(mayContinue({ parts: continueLimits.parts, replies, kept: [] }), false);
 });
 
 test("an old reply or the offer of the times is never taken back", () => {
-  const now = 1_000_000;
   const offer = "Here are some times you could come in.";
 
   assert.equal(
-    mayContinue({ parts: 0, replies: [{ text: "Since when?", at: now - 61_000 }], kept: [], now }),
+    mayContinue({ parts: 0, replies: [{ text: "Since when?", ageMs: 61_000 }], kept: [] }),
     false,
   );
   assert.equal(
-    mayContinue({ parts: 0, replies: [{ text: offer, at: now - 1000 }], kept: [offer], now }),
+    mayContinue({ parts: 0, replies: [{ text: offer, ageMs: 1000 }], kept: [offer] }),
     false,
   );
 });

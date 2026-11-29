@@ -65,20 +65,19 @@ export const continueLimits = {
 export type Continuation = {
   /** Continuations of the last patient turn already accepted. */
   parts: number;
-  /** The agent's turns after the last patient turn, oldest first. */
-  replies: readonly { text: string; at: number }[];
+  /** The agent's turns after the last patient turn, oldest first, with their age (ms, by the database's clock). */
+  replies: readonly { text: string; ageMs: number }[];
   /** Lines that are never taken back (the offer of the times). */
   kept: readonly string[];
-  now: number;
 };
 
 /** Whether the continuation is honoured; false makes it a new turn. */
-export function mayContinue({ parts, replies, kept, now }: Continuation): boolean {
+export function mayContinue({ parts, replies, kept }: Continuation): boolean {
   if (parts >= continueLimits.parts) return false;
 
   if (replies.some((reply) => kept.includes(reply.text))) return false;
 
   const newest = replies.at(-1);
 
-  return !newest || now - newest.at <= continueLimits.withinMs;
+  return !newest || newest.ageMs <= continueLimits.withinMs;
 }
