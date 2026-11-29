@@ -42,7 +42,7 @@ What it does, in order, recording everything in `~/scratch/verify-tellmed/<run>/
 1. Picks the schema `verify_<time><hex>` and runs `apps/server/src/db/migrate.ts` and `seed.ts`
    with `DB_SCHEMA` set to it. It aborts unless migrate reports that exact schema, so a `.env`
    value can never redirect the run into `public` or a `t<N>` schema.
-2. Parses the seed's output: one sign-in link path per patient (`run.links`) and the open
+2. Runs the seed with `--links` and parses its output: one sign-in link path per patient (`run.links`) and the open
    intake's id (`run.openIntakeId`).
 3. Starts the API (`node -r @aikidosec/firewall/instrument src/index.ts`, no `--watch`) and Vite
    (`apps/web/node_modules/vite/bin/vite.js --host 127.0.0.1`) as its own children, through
@@ -50,8 +50,8 @@ What it does, in order, recording everything in `~/scratch/verify-tellmed/<run>/
    The API gets `DEMO_ACCOUNTS=true` (for every run, `share` included): a run holds only the
    fictional demo clinic, and the clinic-portal drive signs in through the Demo switcher.
 4. Ready means usable: `/api/health` answers through the web port, the HTML is served, `ss` shows
-   both ports held by the recorded child pids, a seeded patient link answers 302 to `/c/demo`
-   (a read-only proof of proxy, server and schema), and Chromium renders the home page's call
+   both ports held by the recorded child pids, a seeded patient link answers 302 to
+   `/c/demo/sign-in#<token>` (a read-only proof of proxy, server and schema), and Chromium renders the home page's call
    button (`[data-testid="call"]`, `ready.png`). Then it prints
    `READY run=<id> web=http://127.0.0.1:<port> api=:<port> schema=verify_…`.
 
@@ -71,7 +71,7 @@ node .claude/skills/verify-tellmed/verify.ts doctor
 Read-only. Prints PASS/FAIL and exits 1 on any FAIL: run is ready; the launcher pid is alive and
 is ours; each port is held by our recorded child pid; the schema is a `verify_` one; `/api/health`
 answers through the web proxy (lists partners on/off); the first seeded patient link answers 302
-to `/c/demo`; the links are under 24 h old; no server or partner source changed since launch;
+to `/c/demo/sign-in#<token>`; the links are under 24 h old; no server or partner source changed since launch;
 same git commit as at launch. Run it first whenever anything looks odd. It never calls a partner
 (no `pnpm smoke`: that makes live Gradium and F13 calls).
 
@@ -92,7 +92,9 @@ found by listing the folder, so adding one edits no shared file. A drive default
   (`de-DE` with `--lang de`), fresh cookies per drive.
 - `ctx.go(path)`: open a path on the run's web origin.
 - `ctx.signInPatient(name = "Sara Yilmaz")`: opens the seeded link `/api/patient/link/<token>`
-  in the browser like a texted link, waits for `/c/demo`, checks `/api/patient/me`. Seeded
+  in the browser like a texted link, presses Continue on the sign-in page it opens
+  (`continueSignIn`, which every drive that signs in by a link uses), waits for `/c/demo`, checks
+  `/api/patient/me`. Seeded
   patients: Lena Fischer and Tobias Wagner (completed intakes with reports, pins and upcoming
   appointments), Sara Yilmaz (the open intake `ctx.run.openIntakeId`).
 - `ctx.signInStaff()`: `staff@demo.tellmed.example` / `tellmed-demo` (or `SEED_STAFF_PASSWORD`)

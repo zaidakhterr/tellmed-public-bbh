@@ -6,13 +6,16 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { patientDetails } from "../db/sessions.ts";
 import { redactTokens } from "../logRedact.ts";
-import { createSmsCap } from "../patient/smsCap.ts";
+import { phoneEnd, signInPath } from "../patient/linkRules.ts";
+import { linkFor } from "../patient/linkStore.ts";
+import { linkState } from "../patient/sessionRules.ts";
 import { smsOrigin } from "../patient/smsOrigin.ts";
 import { type StartAnswer, startAnswer } from "../patient/startAnswer.ts";
 import {
-  createPatientLink,
   endPatientSession,
+  hashToken,
   openPatientLink,
+  requestPatientLink,
   requirePatient,
   startPatientSession,
 } from "../session.ts";
@@ -103,12 +106,12 @@ const start = z.object({ slug: z.string().min(1), phone: z.string().min(1), lang
 
 const newIntake = z.object({ language });
 
+const linkToken = z.object({ token: z.string().min(1).max(200) });
+
 const smsText = {
   en: "Your TellMed link:",
   de: "Ihr TellMed-Link:",
 };
-
-const smsCap = createSmsCap();
 
 let heldLogged = false;
 
@@ -158,7 +161,6 @@ export const patient = new Hono()
     if (!found) return c.json({ error: "clinic not found" }, 404);
 
     const patientId = await patientForPhone(found.id, phone, body.language);
-    const link = `/api/patient/link/${await createPatientLink(patientId)}`;
 
     // Never a request header: the origin decides where the token goes (`patient/smsOrigin.ts`).
     const origin = smsOrigin({
@@ -169,10 +171,22 @@ export const patient = new Hono()
 
     if (origin === undefined) holdTexts();
 
+    // Counted and stored in one transaction: no link past five live ones, none for a held text.
+    const made = await requestPatientLink({
+      patientId,
+      clinicId: found.id,
+      phone,
+      smsConfigured: isConfigured("vonage"),
+      hasOrigin: origin !== undefined,
+      onScreenSwitch: process.env.SIGNIN_LINK_ON_SCREEN,
+    });
+
+    const link = made.token === undefined ? undefined : `/api/patient/link/${made.token}`;
+
     const texted =
       origin !== undefined &&
-      isConfigured("vonage") &&
-      smsCap.allow(phone, Date.now()) &&
+      link !== undefined &&
+      made.text &&
       (await textLink(phone, `${smsText[body.language]} ${origin}${link}`));
 
     // The link goes to the browser only without SMS keys or with the demo switch (`startAnswer.ts`).
@@ -185,19 +199,46 @@ export const patient = new Hono()
 
     return c.json(answer);
   })
-  // The texted link, good for 30 minutes and more than once (a message app's preview opens it
-  // too): it starts a session of its own. An expired one goes back to the call screen, which
-  // says so.
+  // The texted link, good for 30 minutes and more than once. Opening it signs nobody in (a
+  // message app's preview opens it too, and a link someone else sent must not sign the reader in
+  // as them): it goes to the sign-in page, the token in the fragment, which never reaches a
+  // server. That page asks `/link/peek` and signs in with `/link/open` on Continue.
   .get("/link/:token", async (c) => {
-    const opened = await openPatientLink(c.req.param("token"));
+    const token = c.req.param("token");
+    const found = await linkFor(hashToken(token));
 
-    if (opened.state === "unknown") return c.json({ error: "link invalid or expired" }, 401);
+    if (!found) return c.json({ error: "link invalid or expired" }, 401);
 
-    if (opened.state === "expired") return c.redirect(`/c/${opened.link.clinicSlug}?link=expired`);
+    return c.redirect(signInPath(found.clinicSlug, token));
+  })
+  // What a link is for: the clinic and the phone's last two digits, or that it has expired.
+  .post("/link/peek", zValidator("json", linkToken), async (c) => {
+    const found = await linkFor(hashToken(c.req.valid("json").token));
+    const state = linkState(found, new Date());
+    const good = state === "good" && found !== undefined;
+
+    // Expired or unknown: no name and no digits, only where to say so.
+    return c.json({
+      state,
+      slug: found?.clinicSlug ?? null,
+      clinicName: good ? found.clinicName : null,
+      phoneEnd: good ? phoneEnd(found.phone) : null,
+    });
+  })
+  // Continue on the sign-in page: a good link starts a session of its own.
+  .post("/link/open", zValidator("json", linkToken), async (c) => {
+    const opened = await openPatientLink(c.req.valid("json").token);
+
+    if (opened.state !== "good") {
+      return c.json({
+        state: opened.state,
+        slug: opened.state === "expired" ? opened.link.clinicSlug : null,
+      });
+    }
 
     await startPatientSession(c, opened.link.patientId);
 
-    return c.redirect(`/c/${opened.link.clinicSlug}`);
+    return c.json({ state: opened.state, slug: opened.link.clinicSlug });
   })
   // Signed in or not: the session row goes and the cookie is cleared.
   .post("/logout", async (c) => {
