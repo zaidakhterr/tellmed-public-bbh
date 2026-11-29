@@ -8,11 +8,17 @@
 import { PartnerNotConfigured } from "@tellmed/partners";
 import type { Context } from "hono";
 import { HTTPException } from "hono/http-exception";
+import { errorAnswer, errorLogLine } from "../errorAnswer.ts";
 import { errorClass } from "./logSafe.ts";
 
 export function quietError(error: Error, c: Context): Response {
   if (error instanceof PartnerNotConfigured) {
-    return c.json({ error: error.message, partner: error.partner, missing: error.missing }, 503);
+    // The same 503 as everywhere (errorAnswer.ts): the client learns nothing of the partner.
+    console.error(errorLogLine(c.req.method, c.req.routePath, error));
+
+    const answer = errorAnswer(error);
+
+    return c.json(answer.body, answer.status);
   }
 
   if (error instanceof HTTPException) return error.getResponse();
