@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
-import { partnerStatus } from "@tellmed/partners";
+import { partnerStatus, postgres } from "@tellmed/partners";
 import { Hono } from "hono";
 import { app } from "./app.ts";
 import { webDist, webIndex } from "./webBuild.ts";
@@ -51,6 +51,9 @@ const withWeb = new Hono()
 console.log(
   servesWeb ? "web app from apps/web/dist" : "no web build: API only (pnpm build adds it)",
 );
+
+// A database URL that would skip TLS for a remote host stops the server here, with its reason.
+postgres.checkDatabaseTls();
 
 serve({ fetch: servesWeb ? withWeb.fetch : app.fetch, port, hostname }, () => {
   console.log(`server on http://${hostname}:${port}`);

@@ -53,7 +53,13 @@ export const schemas = {
     VONAGE_FROM: optional.default("TellMed"),
   }),
   aikido,
-  postgres: z.object({ DATABASE_URL: required }),
+  postgres: z.object({
+    DATABASE_URL: required,
+    // PEM text (one line is fine) or a file path: the CA a remote database's certificate must chain to.
+    DATABASE_CA_CERT: optional,
+    // Exactly "true": connect to a remote database without verifying it (logged as a warning).
+    DATABASE_TLS_INSECURE: optional,
+  }),
   espresso: z.object({
     ESPRESSO_API_KEY: required,
     ESPRESSO_BASE_URL: optional.default("https://ls-espresso-openai-yezmxbhcwq-ew.a.run.app/v1"),
