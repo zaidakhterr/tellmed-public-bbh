@@ -73,8 +73,9 @@ Every feature here has its `<feature>.md` and `<feature>.drive.ts`.
   patient turn and takes back the reply; the pause rule itself is unit-tested.
 - [Microphone gate](./voice-gate.md): the near-field gate's switch on `/dev/voice`, remembered per
   browser; the gate itself is unit-tested.
-- [Body pins](./pins.md): a pin and a drawn line on the body picture, saved to `intake_pins` and
-  `intake_strokes`, back after a reload, read-only and zoomed for the clinic.
+- [Body pins](./pins.md): a tapped pin on the body picture, saved to `intake_pins`, back after a
+  reload; no pen or Undo, a drag saves nothing; an older line still shown, read-only and zoomed
+  for the clinic; Clear empties the side.
 - [Body focus](./body-focus.md): the body picture opens zoomed on the place the patient named
   (`focus` from `GET /api/pins/:intakeId`), with a "Whole body" button and a start hint.
 - [Body atlas](./atlas.md): `/dev/atlas`, stacked layers, one figure at a time, zoom to a part.

@@ -305,9 +305,10 @@ and cleans each SVG with DOMPurify before showing it (`atlas/Body.tsx`).
   tile was checked against the dataset's positions. Most skeleton tiles passed; most muscle tiles
   are still unchecked (`f13-diagram/v2/README.md`). Version 1, F13's own textbook figures, stays in
   the repository.
-- **A mark is a position.** A pin is a point from 0 to 1 on a shared frame, a drawn line a list of
-  such points; the part name stored with a pin is a best-effort label. Left and right are the
-  patient's.
+- **A mark is a position.** A pin is a point from 0 to 1 on a shared frame; the patient only taps
+  pins. A line (a list of such points, `intake_strokes`) comes from before the picture was
+  tap-only: the clinic still sees an intake's lines, and the server still stores them. The part
+  name stored with a pin is a best-effort label. Left and right are the patient's.
 - **The picture opens where the patient said it hurts.** The server maps the words of the
   complaint to a region with a bilingual keyword table (`apps/server/src/pins/regions.ts`, no model
   call).

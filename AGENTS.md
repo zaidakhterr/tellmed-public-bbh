@@ -77,7 +77,7 @@ The `journey` drive of the `verify-tellmed` skill proves it in one command.
   `<html>` switches to the matching dark tokens (no toggle yet). Screens use tokens
   (`bg-primary`, `text-muted-foreground`, …), never colour literals. Red is only for the emergency
   page (its own tokens, `--emergency`, `-foreground` and `-ink`, the same in both themes), errors
-  and the marks the patient draws; the body picture stays on white in both themes.
+  and the marks on the body picture; the body picture stays on white in both themes.
   Shape: rounded and soft, with one cap. The large control (`size="lg"`, `icon-lg`) is 48 px
   (`--control-lg`) and wraps a long label; half of it, `--radius-max` (24 px), is the roundest
   corner in the app, and every `rounded-*` step in `index.css` is capped at it
@@ -232,12 +232,14 @@ The intake screen composes three parts through fixed interfaces:
   person as close and as loud as the patient, a loud noise, or the room's words before the patient
   first speaks.
 - `<BodyPins intakeId readOnly? />` loads and saves its own marks through `/api/pins` (built):
-  front and back, the skeleton by default and the muscles one tap away. Two tools: the pen (default)
-  draws a freehand line, and a tap without movement drops a pin with either tool; tap a pin to
-  remove it, Undo takes back the last line on that side, Clear empties the side. Zoom with buttons
-  or two fingers; one finger never scrolls the page. A pin is `{ view, x, y, part, layer, note }`
-  and a line `{ view, points: [x, y][] }` (simplified to at most 60 points, in
-  `intake_strokes`), with `x` and `y` from 0 to 1 on `atlasFrame` (the position is the truth;
+  front and back, the skeleton by default and the muscles one tap away. Tapping is the only tool:
+  a tap without movement drops a pin, a tap on a pin removes it, Clear empties the side. There is
+  no pen: the patient draws nothing, and a one-finger drag pans a zoomed picture and never drops a
+  pin. Zoom with buttons or two fingers; one finger never scrolls the page. A pin is
+  `{ view, x, y, part, layer, note }`. A line `{ view, points: [x, y][] }` (in `intake_strokes`)
+  is from before the picture was tap-only: the server still stores and returns lines, the editor
+  shows an intake's existing ones and Clear removes them with the side's pins, and the clinic
+  sees them. In both, `x` and `y` run from 0 to 1 on `atlasFrame` (the position is the truth;
   `part` is a best-effort `data-part` id from that layer). `GET /api/pins/:intakeId` returns
   `{ pins, strokes, canEdit, focus, marked }`: `focus` is the region the intake's `location` or
   `complaint` names (`apps/server/src/pins/regions.ts`: rectangles on the frame and a bilingual
@@ -450,7 +452,7 @@ large "Start talking" button asks for the tap. The patient's appointments stay l
   standing action. An intake with no turns gets the greeting first, in `language`.
 - `POST /:id/turn` `{ text, language?, marked?, continues? }` returns `{ say, facts, action }`.
   `marked: true` means the patient pressed Done (or ×) on the body picture with at least one mark
-  (a pin or a drawn line). `continues: true` means the patient kept talking: `text` is appended to
+  (a pin, or a line drawn before the picture was tap-only). `continues: true` means the patient kept talking: `text` is appended to
   their last turn, the agent's turns after it (never said) are deleted, and what they asked is due
   again (a deleted body-picture question clears `facts.body_map`, a deleted re-ask sets it back to
   `asked`, a deleted question, medical or basics, drops exactly the last key of `facts.asked`;

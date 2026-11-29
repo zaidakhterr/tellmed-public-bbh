@@ -1,11 +1,8 @@
 import {
   EraserIcon,
   FullScreenIcon,
-  Location01Icon,
   MinusSignIcon,
-  Pen01Icon,
   PlusSignIcon,
-  Undo02Icon,
 } from "@hugeicons/core-free-icons";
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -25,7 +22,7 @@ import {
   stagePoint,
 } from "../atlas/Body.tsx";
 import { AtlasCredit } from "../atlas/Credit.tsx";
-import { bounds, type Point, simplify } from "../atlas/strokes.ts";
+import { bounds, type Point } from "../atlas/strokes.ts";
 import { Button } from "../components/ui/button.tsx";
 import { defineStrings, useStrings } from "../i18n/index.ts";
 
@@ -33,7 +30,7 @@ export type BodyPinsProps = {
   intakeId: string;
   /** The clinic portal shows the patient's pins without letting staff move them. */
   readOnly?: boolean;
-  /** Told the number of marks (pins and lines) once loaded and on every change, before the save lands. */
+  /** Told the number of marks (pins and earlier drawn lines) once loaded and on every change, before the save lands. */
   onCount?: (count: number) => void;
 };
 
@@ -44,12 +41,9 @@ const strings = defineStrings({
     back: "Back",
     muscles: "Muscles",
     skeleton: "Skeleton",
-    start: "Circle or tap where it hurts",
-    hint: "Draw round the place, or tap to drop a pin. Tap a pin to remove it.",
+    start: "Tap where it hurts",
+    hint: "Tap to drop a pin. Tap a pin to remove it.",
     noPins: "Nothing marked on this side.",
-    draw: "Draw",
-    pin: "Pin",
-    undo: "Undo",
     clear: "Clear this side",
     zoomIn: "Zoom in",
     zoomOut: "Zoom out",
@@ -72,12 +66,9 @@ const strings = defineStrings({
     back: "Hinten",
     muscles: "Muskeln",
     skeleton: "Skelett",
-    start: "Kreisen oder tippen Sie, wo es weh tut",
-    hint: "Umkreisen Sie die Stelle oder tippen Sie für einen Punkt. Tippen Sie auf einen Punkt, um ihn zu entfernen.",
+    start: "Tippen Sie, wo es weh tut",
+    hint: "Tippen Sie für einen Punkt. Tippen Sie auf einen Punkt, um ihn zu entfernen.",
     noPins: "Auf dieser Seite ist nichts markiert.",
-    draw: "Zeichnen",
-    pin: "Punkt",
-    undo: "Rückgängig",
     clear: "Diese Seite leeren",
     zoomIn: "Vergrößern",
     zoomOut: "Verkleinern",
@@ -168,8 +159,6 @@ type Pin = {
 type Stroke = { view: View; points: Point[] };
 
 type Box = { x: number; y: number; width: number; height: number };
-
-type Tool = "draw" | "pin";
 
 /**
  * The layers a patient may pick per view, the first one shown first: the skeleton, whose
@@ -351,9 +340,11 @@ function usePins(intakeId: string) {
 }
 
 /**
- * The body picture with the patient's pins and drawn lines. Loads and saves
- * its own marks through /api/pins. Positions are 0 to 1 on the shared body
- * frame; the part id under a pin is a best-effort label.
+ * The body picture with the patient's pins. Loads and saves its own marks
+ * through /api/pins. A tap drops a pin and a tap on a pin removes it; nothing
+ * draws. Lines an intake already has (drawn before the picture was tap-only)
+ * are shown and cleared with their side. Positions are 0 to 1 on the shared
+ * body frame; the part id under a pin is a best-effort label.
  *
  * It opens on the place the patient talked about (the server's `focus`); the
  * clinic's read-only view opens on the marks and names their region.
@@ -374,9 +365,7 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
 
   const editable = canEdit && !readOnly;
   const [view, setView] = useState<View>("front");
-  const [tool, setTool] = useState<Tool>("draw");
   const [hinted, setHinted] = useState(true);
-  const [draft, setDraft] = useState<Point[]>();
 
   const [layers, setLayers] = useState<Record<View, string>>({
     front: "skeleton",
@@ -398,7 +387,6 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
   const stage = useRef<SVGSVGElement>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const gesture = useRef<Gesture>(undefined);
-  const drawing = useRef<Point[]>(undefined);
   const opened = useRef(false);
   const shown = pins.flatMap((pin, index) => (pin.view === view ? [{ pin, index }] : []));
   const lines = strokes.filter((stroke) => stroke.view === view);
@@ -584,14 +572,6 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
     );
   }
 
-  function at(clientX: number, clientY: number): Point | undefined {
-    if (!stage.current) return undefined;
-
-    const point = framePoint(stage.current, clientX, clientY);
-
-    return [point.x, point.y];
-  }
-
   function pointerDown(event: PointerEvent<HTMLDivElement>) {
     event.currentTarget.setPointerCapture(event.pointerId);
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -603,16 +583,10 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
 
     if (touching.length === 1 && a) {
       gesture.current = { startX: a.x, startY: a.y, moved: false, pinched: false, base: zoom };
-
-      const first = editable && tool === "draw" ? at(a.x, a.y) : undefined;
-
-      drawing.current = first ? [first] : undefined;
     } else if (a && b && gesture.current) {
       const rect = event.currentTarget.getBoundingClientRect();
 
-      // A second finger zooms: the line in progress is dropped.
-      drawing.current = undefined;
-      setDraft(undefined);
+      // A second finger zooms.
       gesture.current = {
         ...gesture.current,
         pinched: true,
@@ -664,18 +638,7 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
 
     if (Math.hypot(dx, dy) > 8) current.moved = true;
 
-    const line = drawing.current;
-
-    if (line) {
-      const point = at(a.x, a.y);
-
-      if (point) line.push(point);
-
-      if (current.moved) setDraft([...line]);
-
-      return;
-    }
-
+    // One finger pans a zoomed picture and never drops a pin.
     if (current.moved && !current.pinched && current.base.scale > 1) {
       setZoom(
         clamp(
@@ -689,49 +652,19 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
 
   function pointerUp(event: PointerEvent<HTMLDivElement>) {
     const current = gesture.current;
-    const line = drawing.current;
 
     pointers.current.delete(event.pointerId);
 
     if (pointers.current.size > 0) return;
 
     gesture.current = undefined;
-    drawing.current = undefined;
-    setDraft(undefined);
 
-    if (!current || current.pinched || event.type !== "pointerup") return;
+    if (!current || current.pinched || current.moved || event.type !== "pointerup") return;
 
-    if (current.moved && line) {
-      const points = simplify(line);
+    // The pointer was captured by the box, so find what is under it now.
+    const target = document.elementFromPoint(event.clientX, event.clientY) ?? event.currentTarget;
 
-      // A line may cross the outline (a circle round a wrist does), but one that never touches the
-      // body is dropped.
-      if (points.length >= 2 && points.some(([x, y]) => onBody(layer, x, y))) {
-        change(pins, [...strokes, { view, points }]);
-      } else if (points.length >= 2) {
-        toast(t.offBody, { id: "off-body" });
-      }
-
-      return;
-    }
-
-    if (!current.moved) {
-      // The pointer was captured by the box, so find what is under it now.
-      const target = document.elementFromPoint(event.clientX, event.clientY) ?? event.currentTarget;
-
-      tap(event.clientX, event.clientY, target);
-    }
-  }
-
-  function undo() {
-    const last = strokes.findLastIndex((stroke) => stroke.view === view);
-
-    if (last >= 0) {
-      change(
-        pins,
-        strokes.filter((_, index) => index !== last),
-      );
-    }
+    tap(event.clientX, event.clientY, target);
   }
 
   function clearView() {
@@ -803,7 +736,6 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
       data-pin-count={pins.length}
       data-stroke-count={strokes.length}
       data-view={view}
-      data-tool={editable ? tool : "none"}
       data-focus={focused ?? "none"}
       data-zoom={zoom.scale.toFixed(2)}
     >
@@ -868,7 +800,7 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
             role="img"
             aria-label={t.label}
           >
-            {[...lines, ...(draft ? [{ view, points: draft }] : [])].map((stroke, index) => (
+            {lines.map((stroke, index) => (
               <path
                 key={`${index}-${stroke.points.length}`}
                 data-stroke={index}
@@ -946,31 +878,6 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
           </div>
         )}
 
-        {editable && (
-          <div className="absolute top-2 left-2 flex flex-col gap-1">
-            <Button
-              size="icon-sm"
-              variant={tool === "draw" ? "default" : "secondary"}
-              aria-label={t.draw}
-              aria-pressed={tool === "draw"}
-              onPointerDown={own}
-              onClick={() => setTool("draw")}
-            >
-              <Icon icon={Pen01Icon} />
-            </Button>
-            <Button
-              size="icon-sm"
-              variant={tool === "pin" ? "default" : "secondary"}
-              aria-label={t.pin}
-              aria-pressed={tool === "pin"}
-              onPointerDown={own}
-              onClick={() => setTool("pin")}
-            >
-              <Icon icon={Location01Icon} />
-            </Button>
-          </div>
-        )}
-
         {zoom.scale > 1.01 && (
           <div className="absolute top-2 right-2">
             <Button size="sm" variant="secondary" onPointerDown={own} onClick={wholeBody}>
@@ -982,16 +889,6 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
 
         {editable && (
           <div className="absolute bottom-2 left-2 flex flex-col gap-1">
-            <Button
-              size="icon-sm"
-              variant="secondary"
-              aria-label={t.undo}
-              disabled={lines.length === 0}
-              onPointerDown={own}
-              onClick={undo}
-            >
-              <Icon icon={Undo02Icon} />
-            </Button>
             <Button
               size="icon-sm"
               variant="secondary"

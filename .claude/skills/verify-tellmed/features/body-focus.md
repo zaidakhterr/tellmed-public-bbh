@@ -3,7 +3,7 @@
 The body picture opens zoomed on the place the patient talked about. The server reads the
 intake's `location` and `complaint` facts (English or German) through a keyword table and returns
 a `focus` region with its view and rectangle; the picture glides to it, and "Whole body" zooms
-out. No match: the whole body, as before. A one-line hint ("Circle or tap where it hurts") sits
+out. No match: the whole body, as before. A one-line hint ("Tap where it hurts") sits
 on the picture until the first touch.
 
 ## Sub-features

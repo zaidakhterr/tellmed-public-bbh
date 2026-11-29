@@ -87,8 +87,8 @@ export default async function atlasV2(ctx: DriveContext) {
   });
 
   await ctx.step("a pin on the right patella stores the dataset's id", async () => {
-    await page.locator(`${section} button[aria-pressed]`).nth(4).waitFor();
-    await page.getByRole("button", { name: /^(Pin|Punkt)$/ }).click();
+    // Front, Back, Skeleton, Muscles: the picture's controls are there (a tap is the only tool).
+    await page.locator(`${section} button[aria-pressed]`).nth(3).waitFor();
 
     const before = Number((await page.locator(section).getAttribute("data-pin-count")) ?? "0");
     const patella = await onScreen(ctx, section, 0.387, 0.733);
