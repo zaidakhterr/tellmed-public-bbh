@@ -24,8 +24,8 @@ medical advice, and it has not been assessed for clinical use or data-protection
 
 The demo clinic "Lindenpark Clinic", its doctors and staff, and the patients and reports it
 starts with are fictional. Anyone can open the demo and add to it, and anyone can read what was
-added, so please enter nothing real: use made-up symptoms and names. The sign-in link is texted to the number entered; a server
-with `SIGNIN_LINK_ON_SCREEN=true`, or a development one without SMS keys, shows it
+added, so please enter nothing real: use made-up symptoms and names. The sign-in link is texted to the number entered; only a development
+server (with `SIGNIN_LINK_ON_SCREEN=true`, or without SMS keys) shows it
 on the screen as well.
 
 ### Where to look, by partner
@@ -242,17 +242,17 @@ cp .env.example .env
 Then fill in `.env`. Every variable is optional and explained in `.env.example`; a partner without
 its key reports "not configured" and only its own feature is off.
 
-| Variable                              | Needed for                                                                                                                                                  |
-| ------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`                        | Everything. Any Postgres URL. We use ClickHouse managed Postgres; a local one works too (see below).                                                        |
-| `GEMINI_API_KEY`                      | The conversation and the report ([Google AI Studio](https://aistudio.google.com/apikey)). Without it the seeded demo data and the clinic portal still work. |
-| `GRADIUM_API_KEY`                     | Voice. Without it the microphone button is disabled and the patient types.                                                                                  |
-| `DEMO_ACCOUNTS=true`                  | The Demo button on the clinic pages: sign in as any account of the demo clinic with no password. Leave it off outside a demo.                               |
-| `VONAGE_API_KEY`, `VONAGE_API_SECRET` | Texting the sign-in link. Without them a development server shows the link on the screen; in production only `SIGNIN_LINK_ON_SCREEN=true` does.             |
-| `AIKIDO_BLOCK=true` or `AIKIDO_TOKEN` | Turns on the Aikido Zen runtime firewall.                                                                                                                   |
-| `ESPRESSO_API_KEY`                    | Only for drawing new body diagrams (`pnpm diagram`). The app itself reads the saved SVG files.                                                              |
-| `DB_SCHEMA`                           | The Postgres schema the tables go in. Default `public`; set another name to keep a second copy apart in the same database.                                  |
-| `PORT`, `WEB_PORT`                    | API port (default 8787) and web port (default 5173).                                                                                                        |
+| Variable                              | Needed for                                                                                                                                                     |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                        | Everything. Any Postgres URL. We use ClickHouse managed Postgres; a local one works too (see below).                                                           |
+| `GEMINI_API_KEY`                      | The conversation and the report ([Google AI Studio](https://aistudio.google.com/apikey)). Without it the seeded demo data and the clinic portal still work.    |
+| `GRADIUM_API_KEY`                     | Voice. Without it the microphone button is disabled and the patient types.                                                                                     |
+| `DEMO_ACCOUNTS=true`                  | The Demo button on the clinic pages: sign in as any account of the demo clinic with no password. Leave it off outside a demo.                                  |
+| `VONAGE_API_KEY`, `VONAGE_API_SECRET` | Texting the sign-in link. Without them a development server shows the link on the screen; a production server never shows it, so patients can't sign in there. |
+| `AIKIDO_BLOCK=true` or `AIKIDO_TOKEN` | Turns on the Aikido Zen runtime firewall.                                                                                                                      |
+| `ESPRESSO_API_KEY`                    | Only for drawing new body diagrams (`pnpm diagram`). The app itself reads the saved SVG files.                                                                 |
+| `DB_SCHEMA`                           | The Postgres schema the tables go in. Default `public`; set another name to keep a second copy apart in the same database.                                     |
+| `PORT`, `WEB_PORT`                    | API port (default 8787) and web port (default 5173).                                                                                                           |
 
 No Postgres at hand? This starts a throwaway one in Docker. It has no password, so it listens on
 this machine only:
@@ -419,9 +419,9 @@ scripts that drew and checked it, with what a re-run needs, are in `f13-diagram/
 - **The phone number is the only factor.** With Vonage keys the sign-in link is only texted (to
   `PUBLIC_ORIGIN`, which must be `https:` in production; without it no text is sent there), and it is a bearer token for 30
   minutes: whoever has the phone, or the text, gets a session. A session lasts until sign-out or
-  90 days without a visit, so whoever holds a signed-in phone stays signed in. With
-  `SIGNIN_LINK_ON_SCREEN=true`, or on a development server without keys,
-  the link is shown on the screen, so whoever types a phone number gets that patient's session. A text from the live demo has reached a real phone, but delivery
+  90 days without a visit, so whoever holds a signed-in phone stays signed in. On a development server with
+  `SIGNIN_LINK_ON_SCREEN=true`, or without keys,
+  the link is shown on the screen (never in production), so whoever types a phone number gets that patient's session. A text from the live demo has reached a real phone, but delivery
   reports are not read, so a text the carrier drops goes unnoticed.
 - **Outside production the database's certificate is checked only where its CA is set.** A remote
   database always gets TLS. In production the server is always verified, so a provider that signs

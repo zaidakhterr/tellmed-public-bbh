@@ -245,21 +245,21 @@ are below. The fixes are on `main` since `d412412`.
 
 ### Second review: sign-in, sessions and the database
 
-| Finding (Aikido's words)                                                                          | Severity | Verdict   | How                                                                                                                                               | Proof                                                                                       |
-| ------------------------------------------------------------------------------------------------- | -------- | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
-| Unauthenticated patient login fallback returns a bearer credential without phone verification     | Critical | Fixed     | In production the link is on screen only with `SIGNIN_LINK_ON_SCREEN=true` exactly; no SMS keys alone no longer shows it, and no row is made      | `patient/startAnswer.test.ts`, `patient/linkRules.test.ts`, [#27]                           |
-| Production patient SMS links can expose bearer tokens over HTTP                                   | High     | Fixed     | In production an `http:` `PUBLIC_ORIGIN` counts as unset: no text                                                                                 | `patient/smsOrigin.test.ts`, [#27]                                                          |
-| Non-production request Host controls patient SMS bearer-link origin                               | High     | Fixed     | Without `PUBLIC_ORIGIN`, the request's own origin is used only for `localhost`, `127.0.0.1` and `[::1]`                                           | `patient/smsOrigin.test.ts`, [#27]                                                          |
-| Remote PostgreSQL fallback disables server certificate verification                               | High     | Fixed     | In production every remote database is verified, against `DATABASE_CA_CERT` or else Node's roots; `DATABASE_TLS_INSECURE=true` is the one way out | `packages/partners/src/postgres/tls.test.ts`, [#27]                                         |
-| PostgreSQL query-string host override bypasses remote TLS enforcement                             | Medium   | Fixed     | Local only when every host the driver could connect to is loopback or a socket, read as the driver reads them                                     | `packages/partners/src/postgres/tls.test.ts`, [#27]                                         |
-| Unauthenticated patient-start persists rows before admission, enabling database exhaustion        | Medium   | Changed   | The patient row is written in the admission transaction and goes again when no link is made                                                       | Rule: `patient/linkRules.test.ts`; the SQL: a live run on its own schema left 0 rows, [#27] |
-| TOCTOU race can create multiple open intakes and bypass per-patient work limits                   | Medium   | Changed   | The open intake is found or made after locking the patient's row                                                                                  | A live run: 10 parallel requests got one intake, [#27]                                      |
-| Patient-link replay permits unbounded active-session allocation                                   | Medium   | Changed   | A patient keeps ten sessions; one more ends the oldest                                                                                            | Live run (see the stress test), [#22]; closed by Aikido's retest                            |
-| Unauthenticated patient-start requests can exhaust clinic SMS quota and send unsolicited messages | Medium   | By design | Texting a typed number is how sign-in works; the caps of the first review stand                                                                   | `patient/smsCap.test.ts`, [#15]                                                             |
-| Patient magic links permit login CSRF and misattribution of victim-submitted intake data          | Medium   | By design | The first review's Continue step stands; binding the link to one browser would break the normal flow                                              | `patient/linkRules.test.ts`, [#15]                                                          |
-| Direct non-loopback deployments expose authentication traffic over plaintext HTTP                 | High     | By design | The server speaks HTTP only to the proxy in front of it                                                                                           | See "By design, with the reason"                                                            |
-| Database seeding creates a known privileged staff credential                                      | High     | Fixed     | In production the seed needs `SEED_STAFF_PASSWORD`; without it, it stops                                                                          | `db/seedRules.test.ts`, [#29]                                                               |
-| Opt-in seed command logs live patient bearer tokens                                               | Medium   | Fixed     | Links are printed only with `--links`, never in production                                                                                        | `db/seedRules.test.ts`, [#29]                                                               |
+| Finding (Aikido's words)                                                                          | Severity | Verdict   | How                                                                                                                                                               | Proof                                                                                       |
+| ------------------------------------------------------------------------------------------------- | -------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
+| Unauthenticated patient login fallback returns a bearer credential without phone verification     | Critical | Fixed     | In production the link is never on screen: no SMS keys shows none and makes no row, and `SIGNIN_LINK_ON_SCREEN` does not count there                              | `patient/startAnswer.test.ts`, `patient/linkRules.test.ts`, [#27], [#37]                    |
+| Production patient SMS links can expose bearer tokens over HTTP                                   | High     | Fixed     | In production an `http:` `PUBLIC_ORIGIN` counts as unset: no text                                                                                                 | `patient/smsOrigin.test.ts`, [#27]                                                          |
+| Non-production request Host controls patient SMS bearer-link origin                               | High     | Fixed     | Without `PUBLIC_ORIGIN`, the request's own origin is used only for `localhost`, `127.0.0.1` and `[::1]`                                                           | `patient/smsOrigin.test.ts`, [#27]                                                          |
+| Remote PostgreSQL fallback disables server certificate verification                               | High     | Fixed     | In production every remote database is verified, against `DATABASE_CA_CERT` or else Node's roots; `DATABASE_TLS_INSECURE=true` stops a production server at start | `packages/partners/src/postgres/tls.test.ts`, [#27], [#37]                                  |
+| PostgreSQL query-string host override bypasses remote TLS enforcement                             | Medium   | Fixed     | Local only when every host the driver could connect to is loopback or a socket, read as the driver reads them                                                     | `packages/partners/src/postgres/tls.test.ts`, [#27]                                         |
+| Unauthenticated patient-start persists rows before admission, enabling database exhaustion        | Medium   | Changed   | The patient row is written in the admission transaction and goes again when no link is made                                                                       | Rule: `patient/linkRules.test.ts`; the SQL: a live run on its own schema left 0 rows, [#27] |
+| TOCTOU race can create multiple open intakes and bypass per-patient work limits                   | Medium   | Changed   | The open intake is found or made after locking the patient's row                                                                                                  | A live run: 10 parallel requests got one intake, [#27]                                      |
+| Patient-link replay permits unbounded active-session allocation                                   | Medium   | Changed   | A patient keeps ten sessions; one more ends the oldest                                                                                                            | Live run (see the stress test), [#22]; closed by Aikido's retest                            |
+| Unauthenticated patient-start requests can exhaust clinic SMS quota and send unsolicited messages | Medium   | By design | Texting a typed number is how sign-in works; the caps of the first review stand                                                                                   | `patient/smsCap.test.ts`, [#15]                                                             |
+| Patient magic links permit login CSRF and misattribution of victim-submitted intake data          | Medium   | By design | The first review's Continue step stands; binding the link to one browser would break the normal flow                                                              | `patient/linkRules.test.ts`, [#15]                                                          |
+| Direct non-loopback deployments expose authentication traffic over plaintext HTTP                 | High     | By design | The server speaks HTTP only to the proxy in front of it                                                                                                           | See "By design, with the reason"                                                            |
+| Database seeding creates a known privileged staff credential                                      | High     | Fixed     | In production the seed needs `SEED_STAFF_PASSWORD`; without it, it stops                                                                                          | `db/seedRules.test.ts`, [#29]                                                               |
+| Opt-in seed command logs live patient bearer tokens                                               | Medium   | Fixed     | Links are printed only with `--links`, never in production                                                                                                        | `db/seedRules.test.ts`, [#29]                                                               |
 
 ### Second review: limits, logins, cookies and errors
 
@@ -316,11 +316,13 @@ Each fixed, changed or reduced finding went to Aikido's Retest with the commit a
 named: 35 findings, after the patient-link replay finding, which an earlier retest had closed after
 [#22]. Aikido closed 28 of the 35, each about a minute after it was sent. It left seven open with
 no comment: the sign-in link, the database certificate, the two seed findings, patient facts in
-later prompts, the model's line and the emergency turn's draft. What is left of the first four is
-a switch or an option someone has to set (`SIGNIN_LINK_ON_SCREEN`, `DATABASE_TLS_INSECURE`, a seed
-run outside production, `--links`), each off by default and none of them set on the live demo; the
-other three are the Reduced rows above, with the bounds named there. Those seven were then set
-aside with a written reason each.
+later prompts, the model's line and the emergency turn's draft. What was left of the first four
+was a switch or an option someone has to set (`SIGNIN_LINK_ON_SCREEN`, `DATABASE_TLS_INSECURE`, a
+seed run outside production, `--links`), each off by default and none of them set on the live
+demo; the other three are the Reduced rows above, with the bounds named there. Those seven were
+then set aside with a written reason each. Afterwards [#37] took the first two switches away from
+production altogether: the sign-in link is never shown there, and `DATABASE_TLS_INSECURE` stops
+the server at start.
 
 Eleven more were set aside as by design with a written reason: the ten By design rows above, plus
 the clinic name, which this page calls Reduced because the cleaning of the first review stands but
@@ -362,8 +364,8 @@ are closed by Aikido's own retest and 18 are set aside with a reason; none is op
   `PUBLIC_ORIGIN`. Opening it signs nobody in until the person presses Continue. The texted-link
   cap is counted in the database. What remains: the phone number is the only factor, so whoever
   has the phone or the text gets a session, and a session lasts until sign-out or 90 days without
-  use. In production the link is shown on screen only with `SIGNIN_LINK_ON_SCREEN=true` (a demo
-  switch, off by default); outside production it is also shown without
+  use. In production the link is never shown on screen. Outside production it is shown with
+  `SIGNIN_LINK_ON_SCREEN=true` (off by default) or without
   SMS keys. While it is shown, anyone who can type a phone number can sign in as that patient.
 - **Clinic scoping and one role rule** (`clinic/access.ts`, tested), with every appointment join
   naming the clinic and migration 009 making a cross-clinic link impossible in the database. The
@@ -381,7 +383,7 @@ are closed by Aikido's own retest and 18 are set aside with a reason; none is op
 - **Database TLS** (`packages/partners/src/postgres/tls.ts`, tested): a remote database always
   gets TLS. In production the certificate and host name are always checked, against
   `DATABASE_CA_CERT` or else Node's public roots, so a provider with its own CA needs the
-  variable; `DATABASE_TLS_INSECURE=true` is the one explicit way out. The live demo sets the CA:
+  variable; `DATABASE_TLS_INSECURE=true` is refused there (the server stops at start). The live demo sets the CA:
   its start-up log reads `database TLS: remote database, verified (DATABASE_CA_CERT)`, and the
   same database addressed by its IP is refused (`ERR_TLS_CERT_ALTNAME_INVALID`). Outside
   production, a remote database without a CA is encrypted only, with a warning.
@@ -406,3 +408,4 @@ are closed by Aikido's own retest and 18 are set aside with a reason; none is op
 [#29]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/29
 [#30]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/30
 [#31]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/31
+[#37]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/37
