@@ -7,6 +7,7 @@ import { basicsChanged, checkBasics, mergeBasics, type OnFile, onFile } from "./
 import { bodyMapOf, withBodyMap } from "./bodyMap.ts";
 import { type Action, type Facts, type Language, mergeFacts } from "./facts.ts";
 import {
+  allQuestions,
   bodyMapSkipped,
   earlyLine,
   type FlowState,
@@ -17,7 +18,9 @@ import {
   settle,
   takeBack,
 } from "./flow.ts";
-import { oneAtATime, settled } from "./inflight.ts";
+import { type Busy, settled } from "./inflight.ts";
+import { type LimitRefusal, limitLines, refuseTurn } from "./limits.ts";
+import { errorClass, knownKey } from "./logSafe.ts";
 import { confirmMarked } from "./marks.ts";
 import {
   extractPreference,
@@ -44,6 +47,7 @@ import {
 } from "./queries.ts";
 import { closeAndReport } from "./report.ts";
 import { type IntakeStatus, isOpen, nextStage, standingAction } from "./stage.ts";
+import { exclusive } from "./turnLock.ts";
 
 export type IntakeView = {
   id: string;
@@ -55,6 +59,13 @@ export type IntakeView = {
 };
 
 export type TurnResult = { say: string; facts: Facts; action: Action };
+
+/**
+ * A turn that did not run: `busy` (the intake's turn before it is still going
+ * after the wait limit, here or on another instance), or over a limit of
+ * `limits.ts`, with the line the patient is told. Nothing was saved.
+ */
+export type Refused = Busy | { refused: LimitRefusal; say: string };
 
 /**
  * What a streamed turn hears along the way: `started` once the intake is known
@@ -247,7 +258,9 @@ async function schedulingTurn({
 
     return { say: offerLine(preference, found, language), action: "offer_slots" };
   } catch (error) {
-    console.error("time preference failed", error);
+    console.error(
+      `intake ${intakeId} time preference failed: ${errorClass(error instanceof Error ? error : undefined)}`,
+    );
 
     return { say: pick, action: "none" };
   }
@@ -264,9 +277,12 @@ export function takeTurn(
   intakeId: string,
   input: TurnInput,
   events: TurnEvents = {},
-): Promise<TurnResult | undefined> {
-  return oneAtATime(intakeId, () => runTurn(patientId, intakeId, input, events));
+): Promise<TurnResult | Refused | undefined> {
+  return exclusive(intakeId, () => runTurn(patientId, intakeId, input, events));
 }
+
+/** What the model's `asking` may name; anything else is logged as "other". */
+const askableKeys: readonly string[] = [...allQuestions, "follow_up", "none"];
 
 /** A turn of an open intake: everything the reply is made from. */
 type OpenTurn = {
@@ -293,18 +309,32 @@ async function runTurn(
   intakeId: string,
   input: TurnInput,
   events: TurnEvents,
-): Promise<TurnResult | undefined> {
+): Promise<TurnResult | Refused | undefined> {
   const intake = await findIntake(patientId, intakeId);
 
   if (!intake) return undefined;
 
+  const { stage } = intake;
+  const language = input.language ?? intake.language;
+
+  // Over a limit: refused before any model call, and before the stream starts.
+  const refused =
+    isOpen(stage) &&
+    refuseTurn({
+      text: input.text,
+      continues: input.continues ? intake.lastPatientChars : undefined,
+      patientTurns: intake.patientTurns,
+    });
+
+  if (refused) {
+    console.warn(`intake ${intakeId} turn refused: ${refused} (${intake.patientTurns} turns)`);
+
+    return { refused, say: limitLines[refused][language] };
+  }
+
   events.started?.();
 
-  const { stage } = intake;
-
   if (!isOpen(stage)) return { say: "", facts: intake.facts, action: standingAction[stage] };
-
-  const language = input.language ?? intake.language;
 
   if (language !== intake.language) await setLanguage(intakeId, language);
   let said = input.text;
@@ -366,7 +396,13 @@ async function unlessEmergency<Drafted>(
 
   if (!urgent && !(await modelSeesEmergency(turns))) return save(await draft);
 
-  await markEmergency(intake.id);
+  // Only an open intake without an appointment becomes an emergency; a booking that got there
+  // first keeps its appointment and the intake stays completed. The patient hears the 112 line
+  // either way.
+  if (!(await markEmergency(intake.id))) {
+    console.warn(`intake ${intake.id} emergency after it was closed: stays closed`);
+  }
+
   await addTurn(intake.id, "agent", lines.emergency[language]);
 
   return { say: lines.emergency[language], facts, action: "emergency" };
@@ -449,7 +485,7 @@ async function saveReply(turn: OpenTurn, { answer, specialties }: Draft): Promis
     const key = settled.facts.asked?.at(-1);
 
     console.info(
-      `intake ${intake.id} question ${key}: ${settled.line} (model asked ${answer.asking})`,
+      `intake ${intake.id} question ${key}: ${settled.line} (model asked ${knownKey(answer.asking, askableKeys)})`,
     );
   }
 
@@ -468,8 +504,8 @@ export function skipBodyMap(
   patientId: string,
   intakeId: string,
   language?: Language,
-): Promise<TurnResult | undefined> {
-  return oneAtATime(intakeId, () => runBodySkipped(patientId, intakeId, language));
+): Promise<TurnResult | Busy | undefined> {
+  return exclusive(intakeId, () => runBodySkipped(patientId, intakeId, language));
 }
 
 async function runBodySkipped(
@@ -512,8 +548,16 @@ async function runBodySkipped(
   return saveReply(turn, await draftReply(turn));
 }
 
-/** The patient's own finish: close the intake at once; the report follows after the response. */
-export async function finishIntake(patientId: string, intakeId: string): Promise<boolean> {
+/**
+ * The patient's own finish: close the intake at once; the report follows after
+ * the response. It waits for a turn still being saved, so the report reads the
+ * whole conversation and no reply lands after the close.
+ */
+export function finishIntake(patientId: string, intakeId: string): Promise<boolean | Busy> {
+  return exclusive(intakeId, () => runFinish(patientId, intakeId));
+}
+
+async function runFinish(patientId: string, intakeId: string): Promise<boolean> {
   const intake = await findIntake(patientId, intakeId);
 
   if (!intake) return false;

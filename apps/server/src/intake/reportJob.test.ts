@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Attempt, firstAttempt, nextAttempt, reportPhase } from "./reportJob.ts";
+import {
+  type Attempt,
+  type AttemptOutcome,
+  firstAttempt,
+  nextAttempt,
+  reportPhase,
+  saveOutcome,
+} from "./reportJob.ts";
 
 test("a report is owed only by a completed intake without one", () => {
   assert.equal(reportPhase("open", false), "none");
@@ -14,8 +21,11 @@ test("every transition of a claimed report job", () => {
   const second: Attempt = { number: 2, waitMs: 2000 };
   const third: Attempt = { number: 3, waitMs: 5000 };
 
-  const table: [Attempt, "written" | "failed", Attempt | undefined][] = [
+  const table: [Attempt, AttemptOutcome, Attempt | undefined][] = [
     [firstAttempt, "written", undefined],
+    [firstAttempt, "lost", undefined],
+    [second, "lost", undefined],
+    [third, "lost", undefined],
     [firstAttempt, "failed", second],
     [second, "written", undefined],
     [second, "failed", third],
@@ -37,4 +47,11 @@ test("a job that keeps failing waits 0, 2 and 5 seconds, then gives up", () => {
   }
 
   assert.deepEqual(waits, [0, 2000, 5000]);
+});
+
+test("a save that finds its claim taken by another runner is lost, writes nothing and stops", () => {
+  // The save's update matches only while report_started_at is still the job's own claim.
+  assert.equal(saveOutcome(1), "written");
+  assert.equal(saveOutcome(0), "lost");
+  assert.equal(nextAttempt(firstAttempt, saveOutcome(0)), undefined);
 });

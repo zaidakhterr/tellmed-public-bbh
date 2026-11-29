@@ -4,9 +4,10 @@
  * (the clinic's page asks again). The claim statement in `queries.ts` is the
  * lock (`report_started_at`, stale after a minute); nothing here repeats it.
  */
+import { errorClass } from "./logSafe.ts";
 import { writeReport } from "./model.ts";
 import { claimReport, listTurns, markCompleted, type ReportJob, saveReport } from "./queries.ts";
-import { type Attempt, firstAttempt, nextAttempt } from "./reportJob.ts";
+import { type Attempt, type AttemptOutcome, firstAttempt, nextAttempt } from "./reportJob.ts";
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -15,16 +16,20 @@ async function writeOnce(
   intakeId: string,
   job: ReportJob,
   attempt: Attempt,
-): Promise<"written" | "failed"> {
+): Promise<AttemptOutcome> {
   try {
     const turns = await listTurns(intakeId);
     const { report, summary } = await writeReport(turns, job.facts, job.clinicLanguage);
+    const outcome = await saveReport(intakeId, job.claim, report, summary);
 
-    await saveReport(intakeId, report, summary);
+    if (outcome === "lost") console.warn(`report for intake ${intakeId}: claim lost, not saved`);
 
-    return "written";
+    return outcome;
   } catch (error) {
-    console.error(`report for intake ${intakeId} failed (attempt ${attempt.number})`, error);
+    // The error's class only: a model error carries the prompt, so the patient's words.
+    console.error(
+      `report for intake ${intakeId} failed (attempt ${attempt.number}): ${errorClass(error instanceof Error ? error : undefined)}`,
+    );
 
     return "failed";
   }
@@ -44,7 +49,9 @@ async function runReport(intakeId: string, completedBefore = 0): Promise<void> {
 
 function inBackground(intakeId: string, completedBefore?: number): void {
   void runReport(intakeId, completedBefore).catch((error) =>
-    console.error(`report for ${intakeId} failed`, error),
+    console.error(
+      `report for intake ${intakeId} failed: ${errorClass(error instanceof Error ? error : undefined)}`,
+    ),
   );
 }
 

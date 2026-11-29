@@ -1,0 +1,33 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { intakeLimits, limitLines, refuseTurn } from "./limits.ts";
+
+const words = (length: number) => "a".repeat(length);
+
+test("the limits sit far above a normal intake of 12 to 20 short turns", () => {
+  assert.equal(intakeLimits.turnChars, 2000);
+  assert.equal(intakeLimits.patientTurns, 120);
+  assert.equal(refuseTurn({ text: words(200), patientTurns: 20 }), undefined);
+});
+
+test("a turn over 2,000 characters is too long, a continued one counted whole", () => {
+  assert.equal(refuseTurn({ text: words(2000), patientTurns: 0 }), undefined);
+  assert.equal(refuseTurn({ text: words(2001), patientTurns: 0 }), "too_long");
+  assert.equal(refuseTurn({ text: words(999), continues: 1000, patientTurns: 5 }), undefined);
+  assert.equal(refuseTurn({ text: words(1000), continues: 1000, patientTurns: 5 }), "too_long");
+});
+
+test("the 121st patient turn is refused, and so is continuing the 120th (no model call at the cap)", () => {
+  assert.equal(refuseTurn({ text: "yes", patientTurns: 119 }), undefined);
+  assert.equal(refuseTurn({ text: "and more", continues: 10, patientTurns: 119 }), undefined);
+  assert.equal(refuseTurn({ text: "yes", patientTurns: 120 }), "turn_limit");
+  assert.equal(refuseTurn({ text: "and more", continues: 10, patientTurns: 120 }), "turn_limit");
+});
+
+test("both refusals are worded in English and German", () => {
+  for (const line of Object.values(limitLines)) {
+    assert.ok(line.en.length > 0 && line.de.length > 0);
+  }
+
+  assert.match(limitLines.turn_limit.en, /call you/);
+});

@@ -125,8 +125,11 @@ export type Booking = {
 };
 
 /**
- * Book a slot the caller found free, once per intake. The intake row is locked
- * so two requests for one intake can't both book; `refuseBooking` refuses an
+ * Book a slot the caller found free, once per intake, and close the intake in
+ * the same transaction. The intake row is locked (`for update`, the lock an
+ * emergency's update also takes, `intake/queries.ts`) and its stage read again
+ * under it, so two requests for one intake can't both book, and an intake
+ * marked an emergency meanwhile gets no appointment; `refuseBooking` refuses an
  * emergency intake and a second appointment; the unique (doctor, start) index
  * refuses a slot someone else took meanwhile. Undefined when any of them says no.
  */
@@ -151,7 +154,16 @@ export async function insertAppointment(booking: Booking): Promise<string | unde
         returning id
       `;
 
-      return rows[0]?.id;
+      const id = rows[0]?.id;
+
+      // Closed with its appointment: an emergency turn after this finds it no longer open.
+      if (id) {
+        await tx`
+          update intakes set status = 'completed', completed_at = coalesce(completed_at, now())
+          where id = ${intake.id} and status = 'open'`;
+      }
+
+      return id;
     }),
   );
 }
