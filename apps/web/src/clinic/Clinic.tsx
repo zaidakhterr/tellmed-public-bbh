@@ -63,8 +63,21 @@ function Portal() {
     };
   }, []);
 
+  // Signed out only once the server says so: a failed request leaves the session valid, so the
+  // page stays signed in and says it.
+  const signOutFailed = t.signOutFailed;
+
   async function signOut() {
-    await api.clinic.logout.$post();
+    try {
+      const response = await api.clinic.logout.$post();
+
+      if (!response.ok) throw new Error(`Sign-out failed (${response.status})`);
+    } catch {
+      toast.error(signOutFailed, { id: "sign-out-failed" });
+
+      return;
+    }
+
     setSession({ state: "signed-out" });
   }
 
