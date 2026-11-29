@@ -13,6 +13,7 @@ import {
   type Stroke,
   strokesFor,
 } from "../pins/store.ts";
+import { closedRefusal, type MarksAccess, ownerAccess } from "../pins/writable.ts";
 import {
   type EitherEnv,
   type PatientSession,
@@ -48,19 +49,19 @@ const replaceBody = z.object({
 type Viewer = { patient?: PatientSession; staff?: StaffSession };
 
 /**
- * What this viewer may do with the intake's pins: the patient who owns it reads
- * and writes; staff of its clinic only read, and only through an appointment `clinic/access.ts`
+ * What this viewer may do with the intake's pins: the patient who owns it reads,
+ * and writes while the intake is open (`pins/writable.ts`); staff of its clinic only read, and only through an appointment `clinic/access.ts`
  * lets them see (a doctor: one booked with them; admin and reception: any of the clinic's). An
  * intake with no appointment is nobody's on the staff side. Anyone else learns nothing.
  */
-async function access(intakeId: string, viewer: Viewer): Promise<"write" | "read" | "none"> {
+async function access(intakeId: string, viewer: Viewer): Promise<MarksAccess> {
   if (!isUuid(intakeId)) return "none";
 
   const owner = await intakeOwner(intakeId);
 
   if (!owner) return "none";
 
-  if (viewer.patient?.id === owner.patientId) return "write";
+  if (viewer.patient?.id === owner.patientId) return ownerAccess(owner.status);
 
   const { staff } = viewer;
 
@@ -135,8 +136,13 @@ export const pins = new Hono<EitherEnv>()
 
     if (allowed === "read") return c.json({ error: "staff cannot change pins" }, 403);
 
+    if (allowed === "closed") return c.json(closedRefusal, 409);
+
     const { pins: next, strokes } = c.req.valid("json");
     const saved = await replaceMarks(intakeId, next, strokes);
+
+    // Closed between the check and the save: refused the same way.
+    if (!saved) return c.json(closedRefusal, 409);
 
     return c.json({ ...saved, canEdit: true }, 200);
   });

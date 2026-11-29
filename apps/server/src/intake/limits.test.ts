@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { intakeLimits, limitLines, refuseTurn } from "./limits.ts";
+import { continueLimits, intakeLimits, limitLines, mayContinue, refuseTurn } from "./limits.ts";
 
 const words = (length: number) => "a".repeat(length);
 
@@ -30,4 +30,27 @@ test("both refusals are worded in English and German", () => {
   }
 
   assert.match(limitLines.turn_limit.en, /call you/);
+});
+
+test("a continuation is honoured for a fresh question, at most eight times per turn", () => {
+  const replies = [{ text: "Where does it hurt?", ageMs: 1500 }];
+
+  assert.equal(mayContinue({ parts: 0, replies, kept: [] }), true);
+  // The reply had not been saved yet (the turn before failed): the words are appended.
+  assert.equal(mayContinue({ parts: 0, replies: [], kept: [] }), true);
+  assert.equal(mayContinue({ parts: continueLimits.parts - 1, replies, kept: [] }), true);
+  assert.equal(mayContinue({ parts: continueLimits.parts, replies, kept: [] }), false);
+});
+
+test("an old reply or the offer of the times is never taken back", () => {
+  const offer = "Here are some times you could come in.";
+
+  assert.equal(
+    mayContinue({ parts: 0, replies: [{ text: "Since when?", ageMs: 61_000 }], kept: [] }),
+    false,
+  );
+  assert.equal(
+    mayContinue({ parts: 0, replies: [{ text: offer, ageMs: 1000 }], kept: [offer] }),
+    false,
+  );
 });

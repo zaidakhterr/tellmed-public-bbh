@@ -79,6 +79,16 @@ export function zonedInstant(date: CalendarDate, minutes: number, timeZone: stri
   return new Date(guess);
 }
 
+/** Whether `instant` shows `date` plus `minutes` on the wall clock in `timeZone`. */
+function onWallClock(
+  instant: number,
+  date: CalendarDate,
+  minutes: number,
+  timeZone: string,
+): boolean {
+  return wallClock(instant, timeZone) === Date.UTC(date.year, date.month - 1, date.day, 0, minutes);
+}
+
 /** `date` plus `days` calendar days, with its ISO weekday. */
 function addDays(date: CalendarDate, days: number): CalendarDate & { weekday: number } {
   const next = new Date(Date.UTC(date.year, date.month - 1, date.day + days));
@@ -132,6 +142,12 @@ export function freeSlots({
         const start = zonedInstant(date, at, timeZone).getTime();
 
         if (start < from || start >= until) continue;
+
+        // The hour the clocks skip has no slots: a start or end that doesn't exist on the wall
+        // clock would land outside the hours (and on another slot's start).
+        if (!onWallClock(start, date, at, timeZone)) continue;
+
+        if (!onWallClock(start + length, date, at + slotMinutes, timeZone)) continue;
 
         const taken = busy.some(
           (b) => start < b.endsAt.getTime() && b.startsAt.getTime() < start + length,

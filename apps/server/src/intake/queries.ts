@@ -39,6 +39,18 @@ type RawIntake = Omit<IntakeRow, "language" | "clinicLanguage" | "stage" | "basi
 
 const fallbackLanguage = languageSchema.catch("de");
 
+/**
+ * Whether the intake is this patient's: one cheap read before the intake's queue
+ * and lock are taken, so nobody can make another patient's intake wait.
+ */
+export async function ownsIntake(patientId: string, intakeId: string): Promise<boolean> {
+  const rows = await withSql(
+    (sql) => sql`select 1 from intakes where id = ${intakeId} and patient_id = ${patientId}`,
+  );
+
+  return rows.length > 0;
+}
+
 /** The intake if it belongs to this patient. */
 export async function findIntake(
   patientId: string,

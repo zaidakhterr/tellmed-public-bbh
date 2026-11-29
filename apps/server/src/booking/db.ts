@@ -131,7 +131,8 @@ export type Booking = {
  * under it, so two requests for one intake can't both book, and an intake
  * marked an emergency meanwhile gets no appointment; `refuseBooking` refuses an
  * emergency intake and a second appointment; the unique (doctor, start) index
- * refuses a slot someone else took meanwhile. Undefined when any of them says no.
+ * refuses a slot someone else took meanwhile, and the doctor's advisory lock with
+ * an overlap check refuses one that overlaps a booking made meanwhile. Undefined when any of them says no.
  */
 export async function insertAppointment(booking: Booking): Promise<string | undefined> {
   return withSql((sql) =>
@@ -145,6 +146,18 @@ export async function insertAppointment(booking: Booking): Promise<string | unde
       const existing = await tx`select id from appointments where intake_id = ${intake.id}`;
 
       if (refuseBooking(bookingOf(stageOf(locked), existing.length > 0), "free")) return undefined;
+
+      // Bookings of one doctor take turns, and a slot that overlaps one booked meanwhile (by its
+      // interval, not only its start) is refused: the unique index alone sees equal starts only.
+      await tx`select pg_advisory_xact_lock(hashtextextended(${`doctor:${booking.doctorId}`}, 0))`;
+
+      const overlapping = await tx`
+        select id from appointments
+        where doctor_id = ${booking.doctorId}
+          and starts_at < ${booking.endsAt} and ends_at > ${booking.startsAt}
+        limit 1`;
+
+      if (overlapping.length > 0) return undefined;
 
       const rows = await tx<{ id: string }[]>`
         insert into appointments (clinic_id, intake_id, patient_id, doctor_id, starts_at, ends_at)

@@ -46,3 +46,38 @@ export const limitLines: Record<LimitRefusal, Record<Language, string>> = {
     de: "Dieses Gespräch hat seine Länge erreicht. Die Praxis ruft Sie an, um den Rest zu besprechen.",
   },
 };
+
+/**
+ * When a turn sent with `continues` may really continue the patient's last turn
+ * (drop the replies after it and append the words). The screen sends one only
+ * while a question's reply is on its way or just arrived, so: at most
+ * `parts` pieces per turn (real speech needs two or three), the reply taken back
+ * at most `withinMs` old, and never one that offered the times. Otherwise the
+ * words are a new patient turn, counted like any other.
+ */
+export const continueLimits = {
+  /** Continuations of one patient turn. */
+  parts: 8,
+  /** The age of the reply being taken back. */
+  withinMs: 60_000,
+} as const;
+
+export type Continuation = {
+  /** Continuations of the last patient turn already accepted. */
+  parts: number;
+  /** The agent's turns after the last patient turn, oldest first, with their age (ms, by the database's clock). */
+  replies: readonly { text: string; ageMs: number }[];
+  /** Lines that are never taken back (the offer of the times). */
+  kept: readonly string[];
+};
+
+/** Whether the continuation is honoured; false makes it a new turn. */
+export function mayContinue({ parts, replies, kept }: Continuation): boolean {
+  if (parts >= continueLimits.parts) return false;
+
+  if (replies.some((reply) => kept.includes(reply.text))) return false;
+
+  const newest = replies.at(-1);
+
+  return !newest || newest.ageMs <= continueLimits.withinMs;
+}

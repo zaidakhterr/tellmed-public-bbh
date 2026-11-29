@@ -140,3 +140,27 @@ test("the offer spreads over days and doctors", () => {
   assert.equal(days.size, 5);
   assert.deepEqual(new Set(offer.map((s) => s.doctorId)), new Set(["a", "b"]));
 });
+
+test("the hour the clocks skip has no slots (last Sunday of March in Berlin)", () => {
+  // Sunday 29 March 2026: at 02:00 the clocks jump to 03:00.
+  const sunday = [{ weekday: 7, starts: "01:00:00", ends: "04:00:00" }];
+
+  const slots = freeSlots({
+    hours: sunday,
+    slotMinutes: 20,
+    busy: [],
+    now: new Date("2026-03-28T23:00:00Z"),
+    timeZone: berlin,
+    days: 1,
+  });
+
+  // 01:00 and 01:20 (CET), then 03:00, 03:20 and 03:40 (CEST); 01:40 would end at a 02:00 that
+  // doesn't exist, and 02:00 to 02:40 don't exist at all.
+  assert.deepEqual(iso(slots), [
+    "2026-03-29T00:00:00.000Z",
+    "2026-03-29T00:20:00.000Z",
+    "2026-03-29T01:00:00.000Z",
+    "2026-03-29T01:20:00.000Z",
+    "2026-03-29T01:40:00.000Z",
+  ]);
+});
