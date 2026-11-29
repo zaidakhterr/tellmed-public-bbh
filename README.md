@@ -1,7 +1,11 @@
 # TellMed
 
-TellMed lets a patient tell a clinic what is wrong by talking, and by marking the place on a body
-picture, instead of filling in a long form before the appointment. An assistant called Tilda asks
+**Patients point, F13 draws, doctors understand.**
+[Watch the 2-minute demo video](https://www.loom.com/share/f42241121ca84ef99125966ea373218c).
+
+When something hurts, patients struggle to describe it, but everyone can point to it. TellMed
+lets a patient tell a clinic what is wrong by talking, and by tapping the place on a body picture
+drawn by F13 Espresso, instead of filling in a long form before the appointment. An assistant called Tilda asks
 the follow-up questions in English or German, the patient picks a free appointment, and the clinic
 gets a short structured report with the patient's own words and the marked picture. Clinics get
 complete intake notes before the patient arrives; patients who find forms hard get a conversation.
@@ -11,6 +15,7 @@ medical advice, and it has not been assessed for clinical use or data-protection
 
 ## Live demo
 
+- Demo video (2 minutes): <https://www.loom.com/share/f42241121ca84ef99125966ea373218c>
 - Patient side: <https://tellmed.mlmaster.dev>
 - Clinic side: <https://tellmed.mlmaster.dev/clinic>. Press the floating **Demo** button and pick
   an account (reception, admin or one of four doctors); no password is needed.
@@ -72,6 +77,15 @@ Every body picture in TellMed was drawn by F13 Espresso, an API that answers wor
 optionally one picture, with one SVG. The drawings are saved as files in `f13-diagram/`; the app
 never draws a body while it runs. Where a patient points, what the picture zooms to and what the
 clinic reads under each mark all come from the part names inside those drawings.
+
+Why F13:
+
+- **Its SVG is structured.** Each bone is a shape of its own that carries a name, so a tap means
+  `right-patella`, not a pixel.
+- **It draws from a reference picture.** Sent a render of the 3D dataset, it traces real anatomy
+  instead of inventing a body.
+- **The result is light.** About 2 GB of 3D meshes become six SVG layers of 568 KB in all, which
+  any phone can load.
 
 ![The atlas playground zoomed on the knees: skeleton and muscles drawn by F13, the structures named, a pin on the right knee, unchecked tiles in dashed frames](docs/img/atlas-playground.webp)
 
