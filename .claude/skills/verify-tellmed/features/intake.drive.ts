@@ -265,7 +265,7 @@ export default async function intake(ctx: DriveContext) {
       const text = (await booked.textContent()) ?? "";
 
       ctx.record("bookedAfterReload", text);
-      ctx.expect(text.includes("Praxis am Lindenpark"), "the clinic's name is shown");
+      ctx.expect(text.includes("Lindenpark Clinic"), "the clinic's name is shown");
       ctx.expect(/Dr\. /.test(text), "the doctor is shown");
       ctx.expect(
         (await page.getByRole("textbox", { name: t.answer }).count()) === 0,

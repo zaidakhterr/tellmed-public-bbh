@@ -17,7 +17,7 @@ on a phone) is the upcoming list by day.
 - `portal-roles` a doctor's account gets only that doctor's appointments, no chips; reception and admin open on "All doctors". Every account change (the switcher, the form) starts that account's own view, and the switcher's toast (`[data-sonner-toast]`) names the account and role.
 - `portal-sidebar` the sidebar's blocks (clinic name, navigation, language switch `[data-testid="sidebar-language"]`, account card) share one left and one right edge; EN and DE are equal halves.
 - `portal-report` one appointment: H2 with the patient's name, the "Where it hurts" region, the report.
-- `portal-transcript` the Transcript tab shows the turns, in the language they were spoken in, under one line naming it (`[data-testid="transcript-language"]`, "As spoken, in German.").
+- `portal-transcript` the Transcript tab shows the turns, in the language they were spoken in, under one line naming it (`[data-testid="transcript-language"]`): "As spoken, in English." for the seeded one, "As spoken, in German." for a German intake the drive makes itself.
 - `portal-list` `/clinic/appointments`: upcoming appointments, one link each (`/clinic/appointments/<id>`).
 - `portal-sign-out` Sign out (in the sidebar; in the menu sheet on a phone) ends the session.
 - `portal-doctor-access` a doctor's account (Dr. Demir): only her blocks, list rows, `/doctors`, `/calendar` and `/appointments` rows, no chips; another doctor's appointment and its intake's `/api/pins` answer 404 (the page shows `[data-testid="appointment-not-found"]`), and no report job starts; reception gets 200 for the same ids.
@@ -49,14 +49,18 @@ Preconditions:
   `doctor-week`.
 - **Sidebar.** At 1280×900 the clinic block, the navigation links, the language switch and the
   account card have the same left and right edges; EN and DE are the same width.
-- **Reception.** Pick "Empfang Lindenpark": "All doctors" pressed, one block per appointment of
+- **Reception.** Pick "Lindenpark Reception": "All doctors" pressed, one block per appointment of
   the week, more than one doctor; Dr. Brandt's blocks have the same colour (`--doctor-3`) as in
   her own account. Shot `reception-week`. Then the list at 1280×900 with the chips, more than one
   doctor. Shot `reception-list-wide`.
 - **Report.** Back at 390×844, today's Emilia Schulz block opens `/clinic/appointments/<id>`:
-  H2 "Emilia Schulz", "Halsschmerzen beim Schlucken", the region "Where it hurts". Shots
-  `reception-today`, `report`; the Transcript tab with "As spoken, in German.", shot
+  H2 "Emilia Schulz", "Sore throat when swallowing", the region "Where it hurts". Shots
+  `reception-today`, `report`; the Transcript tab with "As spoken, in English.", shot
   `transcript`.
+- **German transcript.** The drive adds a completed German intake (two turns) with an appointment
+  40 days ahead for Emilia Schulz by SQL, opens it, and the Transcript tab says "As spoken, in
+  German." in the English portal. Shot `transcript-german`. Both rows are deleted again in the
+  same step (the list and the week are counted later).
 - **List.** Menu, "Appointments": Lena Fischer and Tobias Wagner rows. Shot `appointments`.
 - **Dr. Demir.** Switch to her account (looked up by `demir@`). On a phone the calendar (on the first
   day of the week with one of hers, so a block shows) and the list: no chips, the rows are exactly her upcoming appointments. Shots `demir-calendar-phone`,
@@ -76,8 +80,8 @@ Preconditions:
 
 ## Gotchas
 
-- Report values and transcript are German (the seed's clinic language); the portal's labels follow
-  the browser language. The drive matches English labels; don't run it with `--lang de`.
+- The seed's report values and transcripts are English (the seed's clinic language); the portal's
+  labels follow the browser language. The drive matches English labels; don't run it with `--lang de`.
 - The calendar shows the week of today in the clinic's zone; the booking and journey drives use
   the list (`/clinic/appointments`), because a booked day can fall in another week.
 - With `DEMO_ACCOUNTS` unset both demo routes answer 404 and the button is absent; a unit test

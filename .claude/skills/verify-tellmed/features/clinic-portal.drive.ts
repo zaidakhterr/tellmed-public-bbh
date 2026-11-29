@@ -233,20 +233,65 @@ export default async function clinicPortal(ctx: DriveContext) {
     await block.click();
     await page.waitForURL("**/clinic/appointments/*");
     await page.getByRole("heading", { level: 2, name: "Emilia Schulz" }).waitFor();
-    await page.getByText("Halsschmerzen beim Schlucken").first().waitFor();
+    await page.getByText("Sore throat when swallowing").first().waitFor();
     await page.getByRole("region", { name: "Where it hurts" }).waitFor();
     await ctx.shot("report");
   });
 
   await ctx.step("the transcript tab shows the conversation", async () => {
     await page.getByRole("tab", { name: "Transcript" }).click();
-    await page.getByText("Ungefähr eine Fünf. Schlucken tut richtig weh.").waitFor();
-    // The record stays in the language it was spoken in, and says so.
+    await page.getByText("About a five. Swallowing really hurts.").waitFor();
     ctx.expect(
-      (await page.getByTestId("transcript-language").textContent()) === "As spoken, in German.",
+      (await page.getByTestId("transcript-language").textContent()) === "As spoken, in English.",
       "the transcript names the language it was spoken in",
     );
     await ctx.shot("transcript");
+  });
+
+  // The seed is English; a German intake made here shows that the record stays in the language
+  // it was spoken in, whatever the portal's language. Removed again: later steps count rows.
+  await ctx.step("a German transcript stays German and says so", async () => {
+    const [intake] = await ctx.query<{ id: string }>(
+      `insert into intakes (clinic_id, patient_id, status, language, facts, report, summary,
+                            specialty_id, completed_at)
+       select clinic_id, id, 'completed', 'de', '{}', $1::jsonb, 'Halsschmerzen seit gestern.',
+              null, now()
+       from patients where id = $2
+       returning id::text`,
+      JSON.stringify({ main_complaint: "Halsschmerzen", patient_quotes: [] }),
+      "5eed0000-0000-4000-8000-000400000014",
+    );
+    const intakeId = intake?.id ?? "";
+
+    await ctx.query(
+      `insert into intake_turns (intake_id, role, text) values
+         ($1, 'agent', 'Hallo, was führt Sie heute zu uns?'),
+         ($1, 'patient', 'Mein Hals tut seit gestern weh.')`,
+      intakeId,
+    );
+    const [appointment] = await ctx.query<{ id: string }>(
+      `insert into appointments (clinic_id, intake_id, patient_id, doctor_id, starts_at, ends_at)
+       select clinic_id, id, patient_id, $2, date_trunc('day', now()) + interval '40 days 6 hours',
+              date_trunc('day', now()) + interval '40 days 6 hours 20 minutes'
+       from intakes where id = $1
+       returning id::text`,
+      intakeId,
+      brandtId,
+    );
+
+    try {
+      await ctx.go(`/clinic/appointments/${appointment?.id}`);
+      await page.getByRole("tab", { name: "Transcript" }).click();
+      await page.getByText("Mein Hals tut seit gestern weh.").waitFor();
+      ctx.expect(
+        (await page.getByTestId("transcript-language").textContent()) === "As spoken, in German.",
+        "a German transcript in the English portal says it is German",
+      );
+      await ctx.shot("transcript-german");
+    } finally {
+      await ctx.query("delete from appointments where intake_id = $1", intakeId);
+      await ctx.query("delete from intakes where id = $1", intakeId);
+    }
   });
 
   await ctx.step("the Appointments list (through the menu) has the seeded patients", async () => {

@@ -8,10 +8,10 @@ runs). Drives are found by listing this folder, so adding one touches no other f
 ## Baseline preconditions
 
 - A run launched with `verify.ts launch` and `READY` from `verify.ts wait`; `verify.ts doctor`
-  all PASS. Its schema `verify_<id>` holds the seed: clinic `demo` ("Praxis am Lindenpark",
-  German), staff `staff@demo.tellmed.example` (reception) plus an admin and one account per
+  all PASS. Its schema `verify_<id>` holds the seed: clinic `demo` ("Lindenpark Clinic",
+  English), staff `staff@demo.tellmed.example` (reception) plus an admin and one account per
   doctor, patients Lena Fischer and Tobias Wagner (completed
-  intakes, German reports, pins, appointments two and three days ahead) and Sara Yilmaz (an open
+  intakes, English reports, pins, appointments two and three days ahead) and Sara Yilmaz (an open
   intake, `run.openIntakeId`), four doctors in three specialties.
 - Never drive an instance this run did not start; never point a drive at `public` or `t<N>`.
 
