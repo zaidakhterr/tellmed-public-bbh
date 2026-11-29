@@ -12,18 +12,22 @@ const tenMinutes = 10 * 60_000;
  * Every limit in one table, so one can be raised in a hurry. Generous on purpose: a whole venue
  * can share one address, and the project's own browser drives hit these routes many times.
  */
+/**
+ * Per-address numbers are sized for a room of people behind one address using the demo at once
+ * (about 300 writes a minute in all), not for one visitor.
+ */
 export const rateLimits = {
   /** `POST /api/patient/start`, per address. */
-  patientStart: { limit: 40, windowMs: tenMinutes },
+  patientStart: { limit: 120, windowMs: tenMinutes },
   /**
-   * `POST /api/clinic/login`, per address, every attempt. 40, not 20: one `verify.ts all` signs in
-   * with a password 10 times, and a venue shares one address; guessing is held by the next line.
+   * `POST /api/clinic/login`, per address, every attempt. Generous on purpose: a whole venue
+   * (a jury, a team, the browser checks) shares one address; guessing is held by the next line.
    */
-  staffLogin: { limit: 40, windowMs: tenMinutes },
+  staffLogin: { limit: 120, windowMs: tenMinutes },
   /** `POST /api/clinic/login`, per address and email, failed attempts only (password guessing). */
   staffLoginFailures: { limit: 8, windowMs: tenMinutes },
   /** `POST /api/clinic/demo-login`, per address. */
-  demoLogin: { limit: 60, windowMs: tenMinutes },
+  demoLogin: { limit: 300, windowMs: tenMinutes },
   /**
    * `POST /api/voice/token`, per signed-in patient or staff member. The browser takes one token
    * for the microphone and one for every reply it speaks, so a brisk voice intake needs one
@@ -32,7 +36,7 @@ export const rateLimits = {
    */
   voiceToken: { limit: 120, windowMs: tenMinutes },
   /** Every other write under `/api/`, per address. */
-  writes: { limit: 600, windowMs: tenMinutes },
+  writes: { limit: 3000, windowMs: tenMinutes },
 } satisfies Record<string, Limit>;
 
 /** Keys one limiter keeps at most; past it the least recently used go first. */

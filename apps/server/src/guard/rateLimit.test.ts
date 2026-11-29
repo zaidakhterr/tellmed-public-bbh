@@ -82,11 +82,11 @@ test("the address is Cloudflare's when present, else the socket's, and never lon
 });
 
 test("the table holds the agreed limits", () => {
-  assert.equal(rateLimits.patientStart.limit, 40);
-  assert.equal(rateLimits.staffLogin.limit, 40);
+  assert.equal(rateLimits.patientStart.limit, 120);
+  assert.equal(rateLimits.staffLogin.limit, 120);
   assert.equal(rateLimits.staffLoginFailures.limit, 8);
-  assert.equal(rateLimits.demoLogin.limit, 60);
-  assert.equal(rateLimits.writes.limit, 600);
+  assert.equal(rateLimits.demoLogin.limit, 300);
+  assert.equal(rateLimits.writes.limit, 3000);
 
   for (const limit of Object.values(rateLimits)) assert.equal(limit.windowMs, 600_000);
 });
