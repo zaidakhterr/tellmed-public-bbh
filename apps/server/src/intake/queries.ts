@@ -106,6 +106,18 @@ export async function greetOnce(intakeId: string, text: string): Promise<void> {
   );
 }
 
+/** The intake's pins and lines on the body picture. */
+export async function markCount(intakeId: string): Promise<number> {
+  const rows = await withSql(
+    (sql) => sql<{ count: number }[]>`
+      select (select count(*) from intake_pins where intake_id = ${intakeId})::int
+           + (select count(*) from intake_strokes where intake_id = ${intakeId})::int as count
+    `,
+  );
+
+  return rows[0]?.count ?? 0;
+}
+
 export async function addTurn(intakeId: string, role: Turn["role"], text: string): Promise<void> {
   await withSql(
     (sql) =>

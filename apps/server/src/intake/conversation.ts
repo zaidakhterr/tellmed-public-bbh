@@ -18,6 +18,7 @@ import {
   takeBack,
 } from "./flow.ts";
 import { oneAtATime, settled } from "./inflight.ts";
+import { confirmMarked } from "./marks.ts";
 import {
   extractPreference,
   modelSeesEmergency,
@@ -34,6 +35,7 @@ import {
   type IntakeRow,
   listSpecialties,
   listTurns,
+  markCount,
   markEmergency,
   saveBasics,
   saveFacts,
@@ -319,7 +321,14 @@ async function runTurn(
   }
 
   const turns = await listTurns(intakeId);
-  const facts = input.marked ? withBodyMap(known, "mark") : known;
+
+  // Done counts only when the body picture really has a mark (`marks.ts`); no query without it.
+  const marked = await confirmMarked(input.marked, {
+    count: () => markCount(intakeId),
+    wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  });
+
+  const facts = marked ? withBodyMap(known, "mark") : known;
   const turn: OpenTurn = { patientId, intake, language, turns, facts };
   // An emergency the phrase list already sees shows nothing before the 112 line.
   const urgent = mentionsEmergency(said);

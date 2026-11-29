@@ -4,7 +4,10 @@ import { withSql } from "@tellmed/partners/postgres";
 import { sendSms } from "@tellmed/partners/vonage";
 import { Hono } from "hono";
 import { z } from "zod";
+import { redactTokens } from "../logRedact.ts";
 import { createSmsCap } from "../patient/smsCap.ts";
+import { smsOrigin } from "../patient/smsOrigin.ts";
+import { type StartAnswer, startAnswer } from "../patient/startAnswer.ts";
 import {
   createPatientLink,
   patientForToken,
@@ -105,6 +108,15 @@ const smsText = {
 
 const smsCap = createSmsCap();
 
+let heldLogged = false;
+
+/** In production without `PUBLIC_ORIGIN` no text goes out; said once in the log. */
+function holdTexts(): void {
+  if (heldLogged) return;
+  heldLogged = true;
+  console.warn("sms held: set PUBLIC_ORIGIN (https://<public host>) to text sign-in links");
+}
+
 /** Texts the link and says whether it went out. A failure is logged without the number. */
 async function textLink(phone: string, text: string): Promise<boolean> {
   try {
@@ -112,7 +124,9 @@ async function textLink(phone: string, text: string): Promise<boolean> {
 
     return true;
   } catch (error) {
-    console.warn(`sms failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    console.warn(
+      redactTokens(`sms failed: ${error instanceof Error ? error.message : "unknown error"}`),
+    );
 
     return false;
   }
@@ -128,9 +142,9 @@ export const patient = new Hono()
 
     return c.json({ slug: found.slug, name: found.name });
   })
-  // Phone in, sign-in link out. The link is texted when Vonage has keys and the cap allows it,
-  // and returned either way, so the screen can show it: a text that fails or is held back never
-  // stops the patient.
+  // Phone in, sign-in link out. The link is texted when Vonage has keys, the cap allows it and
+  // the server knows its public origin (`PUBLIC_ORIGIN`; outside production the request's URL),
+  // and returned to the browser only when no text can carry it or the demo switch is on.
   .post("/start", zValidator("json", start), async (c) => {
     const body = c.req.valid("json");
     const phone = normalisePhone(body.phone);
@@ -143,14 +157,31 @@ export const patient = new Hono()
 
     const patientId = await patientForPhone(found.id, phone, body.language);
     const link = `/api/patient/link/${await createPatientLink(patientId)}`;
-    const origin = c.req.header("origin") ?? new URL(c.req.url).origin;
+
+    // Never a request header: the origin decides where the token goes (`patient/smsOrigin.ts`).
+    const origin = smsOrigin({
+      publicOrigin: process.env.PUBLIC_ORIGIN,
+      production: process.env.NODE_ENV === "production",
+      requestUrl: c.req.url,
+    });
+
+    if (origin === undefined) holdTexts();
 
     const texted =
+      origin !== undefined &&
       isConfigured("vonage") &&
       smsCap.allow(phone, Date.now()) &&
       (await textLink(phone, `${smsText[body.language]} ${origin}${link}`));
 
-    return c.json({ link, texted });
+    // The link goes to the browser only without SMS keys or with the demo switch (`startAnswer.ts`).
+    const answer: StartAnswer = startAnswer({
+      link,
+      texted,
+      smsConfigured: isConfigured("vonage"),
+      onScreenSwitch: process.env.SIGNIN_LINK_ON_SCREEN,
+    });
+
+    return c.json(answer);
   })
   // The texted link: its token becomes the session cookie.
   .get("/link/:token", async (c) => {

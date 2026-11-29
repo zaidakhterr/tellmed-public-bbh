@@ -11,10 +11,11 @@ import {
 
 test("an intake's booking state, from its stage and its appointment", () => {
   const table: [Stage, boolean, Booking][] = [
-    ["asking", false, "open"],
+    ["asking", false, "unoffered"],
+    ["asking", true, "booked"],
     ["offered", false, "open"],
     ["offered", true, "booked"],
-    ["completed", false, "open"],
+    ["completed", false, "unoffered"],
     ["completed", true, "booked"],
     ["emergency", false, "closed"],
     ["emergency", true, "closed"],
@@ -25,12 +26,14 @@ test("an intake's booking state, from its stage and its appointment", () => {
   }
 });
 
-test("every booking request: only a free slot of an open booking is booked", () => {
+test("every booking request: only a free slot of an open booking is booked, never before the offer", () => {
   const table: [Booking, Slot, BookingRefusal | undefined][] = [
     ["open", "free", undefined],
     ["open", "taken", "slot_taken"],
     ["booked", "free", "already_booked"],
     ["booked", "taken", "already_booked"],
+    ["unoffered", "free", "not_offered"],
+    ["unoffered", "taken", "not_offered"],
     ["closed", "free", "emergency"],
     ["closed", "taken", "emergency"],
   ];

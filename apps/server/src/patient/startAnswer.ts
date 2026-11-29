@@ -1,0 +1,27 @@
+/**
+ * What `POST /api/patient/start` answers. The sign-in link is a bearer token for 24 hours, so it
+ * goes to the browser only when no text can carry it (Vonage has no keys: the prototype path) or
+ * when the demo switch `SIGNIN_LINK_ON_SCREEN` is exactly `true`. Otherwise the answer says only
+ * whether the text went out, also when it failed or the cap held it back: never the link as a
+ * fallback. Pure, so it is tested without a server.
+ */
+export type StartAnswer = { texted: boolean; link?: string };
+
+export type StartInput = {
+  link: string;
+  texted: boolean;
+  /** Vonage has its keys. */
+  smsConfigured: boolean;
+  /** `SIGNIN_LINK_ON_SCREEN` as set. */
+  onScreenSwitch: string | undefined;
+};
+
+export function linkOnScreen(smsConfigured: boolean, onScreenSwitch: string | undefined): boolean {
+  return !smsConfigured || onScreenSwitch === "true";
+}
+
+export function startAnswer(input: StartInput): StartAnswer {
+  return linkOnScreen(input.smsConfigured, input.onScreenSwitch)
+    ? { texted: input.texted, link: input.link }
+    : { texted: input.texted };
+}

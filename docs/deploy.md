@@ -32,11 +32,13 @@ pnpm db:seed   # demo data only
 | `DATABASE_URL`                                      | yes     | managed Postgres URL with `sslmode=require`                              |
 | `GEMINI_API_KEY`                                    | yes     | conversation and report                                                  |
 | `GRADIUM_API_KEY`                                   | yes     | voice; the browser only gets short-lived tokens                          |
-| `VONAGE_API_KEY`                                    | yes     | optional; without it the sign-in link is shown on screen                 |
+| `VONAGE_API_KEY`                                    | yes     | optional; with it the sign-in link is only texted, without it shown      |
 | `VONAGE_API_SECRET`                                 | yes     | optional, goes with the key                                              |
 | `AIKIDO_TOKEN`                                      | yes     | optional; adds dashboard reporting to the Zen firewall                   |
 | `AIKIDO_BLOCK`                                      | no      | `true`: Zen blocks attacks (without it or the token Zen is off)          |
+| `PUBLIC_ORIGIN`                                     | no      | the public address, e.g. `https://tellmed.example`; without it no SMS    |
 | `DEMO_ACCOUNTS`                                     | no      | `true` only for a public demo: the Demo button signs in with no password |
+| `SIGNIN_LINK_ON_SCREEN`                             | no      | `true` only for a demo: also shows the texted link, so a number signs in |
 | `DB_SCHEMA`                                         | no      | leave unset for `public`                                                 |
 | `GEMINI_MODEL*`, `GRADIUM_VOICE_ID*`, `VONAGE_FROM` | no      | only to override the defaults                                            |
 

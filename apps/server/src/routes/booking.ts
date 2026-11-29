@@ -8,7 +8,7 @@ import {
   intakeOf,
   savePreference,
 } from "../booking/db.ts";
-import { bookingOf } from "../booking/decision.ts";
+import { type Booking, bookingOf, refuseBooking } from "../booking/decision.ts";
 import { candidatesFor, offerOf } from "../booking/offer.ts";
 import { type Preference, withChange } from "../booking/preference.ts";
 import { closeAndReport } from "../intake/report.ts";
@@ -17,12 +17,23 @@ import { type PatientEnv, requirePatient } from "../session.ts";
 
 const minute = 60 * 1000;
 
-const closed = { error: "intake closed" } as const;
+const closed = { error: "intake closed", reason: "emergency" } as const;
+
+const unoffered = { error: "no times offered yet", reason: "not_offered" } as const;
 
 const notFound = { error: "intake not found" } as const;
 
-/** An emergency intake is offered no times. */
-const isClosed = (intake: BookingIntake) => bookingOf(stageOf(intake), false) === "closed";
+/** The intake's booking state (`booking/decision.ts`), its appointment looked up first. */
+async function bookingState(intake: BookingIntake): Promise<Booking> {
+  return bookingOf(stageOf(intake), (await appointmentOf(intake.id)) !== undefined);
+}
+
+/** An emergency intake, or one the conversation has not offered times yet, gets no card. */
+function noCard(booking: Booking) {
+  if (booking === "closed") return closed;
+
+  return booking === "unoffered" ? unoffered : undefined;
+}
 
 /** What the card shows: the booked appointment, or the offer for the stored preference. */
 async function cardOf(intake: BookingIntake, preference: Preference = intake.preference) {
@@ -46,7 +57,9 @@ export const booking = new Hono<PatientEnv>()
 
     if (!intake) return c.json(notFound, 404);
 
-    if (isClosed(intake)) return c.json(closed, 409);
+    const refused = noCard(await bookingState(intake));
+
+    if (refused) return c.json(refused, 409);
 
     return c.json(await cardOf(intake));
   })
@@ -63,7 +76,9 @@ export const booking = new Hono<PatientEnv>()
 
       if (!intake) return c.json(notFound, 404);
 
-      if (isClosed(intake)) return c.json(closed, 409);
+      const refused = noCard(await bookingState(intake));
+
+      if (refused) return c.json(refused, 409);
 
       const shown = await offerOf(intake);
       const preference = withChange(intake.preference, body.change, shown.slots.at(-1)?.startsAt);
@@ -88,6 +103,11 @@ export const booking = new Hono<PatientEnv>()
       const intake = await intakeOf(body.intakeId, c.var.patient.id);
 
       if (!intake) return c.json(notFound, 404);
+
+      // Only after the offer, once, and never for an emergency (the insert checks it again).
+      const refusal = refuseBooking(await bookingState(intake), "free");
+
+      if (refusal) return c.json({ error: "not bookable", reason: refusal }, 409);
 
       // Any free slot of the intake's doctors inside their hours can be booked, shown or not.
       const startsAt = new Date(body.startsAt);

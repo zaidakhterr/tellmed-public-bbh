@@ -10,8 +10,8 @@ body picture, instead of filling in a long form. Built at Big Berlin Hack (submi
 - **Clinic portal** (`/clinic`, reached only by its address): staff sign in (reception, admin or a doctor) and land on a week
   calendar of appointments; each opens with its report and the pinned body picture.
 
-The whole journey works as a prototype: phone sign-in (the link is shown on screen while Vonage has
-no keys), a typed or spoken conversation, body pins, booking, and the clinic's view with the report.
+The whole journey works as a prototype: phone sign-in (the link is texted, and shown on screen while Vonage has
+no keys or `SIGNIN_LINK_ON_SCREEN=true`), a typed or spoken conversation, body pins, booking, and the clinic's view with the report.
 The `journey` drive of the `verify-tellmed` skill proves it in one command.
 
 ## Layout
@@ -276,9 +276,11 @@ The intake screen composes three parts through fixed interfaces:
   (`morning`, `afternoon`, `any`, `more`) backs the card's chips and "More times".
   `POST /api/booking/book` `{ intakeId, doctorId, startsAt }` books any free slot of the intake's
   doctors in the window, shown or not; it answers 409 when the slot is no longer free, the intake
-  already has an appointment or is an emergency (`booking/decision.ts`, pure and tested: a
-  booking is `open`, `booked` or `closed`, and `refuseBooking` names the reason), and the card
-  then reloads. A booking closes the
+  already has an appointment, is an emergency or has not been offered times yet
+  (`booking/decision.ts`, pure and tested: a booking is `unoffered` until the stage is
+  `offered`, then `open`, `booked` or `closed`, and `refuseBooking` names the reason, sent as
+  `reason`), and the card then reloads. `GET /slots` and `POST /preference` answer 409 too
+  before the offer (`not_offered`) and for an emergency; a booked intake still gets its card. A booking closes the
   intake and starts the report on the server; the browser's `finish` after it is only a repeat.
   The slot maths is pure, in `booking/slots.ts` (Node has no `Temporal` yet, so zones go through
   `Intl`). `/dev/slots?intake=<id>` shows the card alone for a signed-in patient.
@@ -434,12 +436,27 @@ slug `demo` in their SQL, so no other clinic's account is ever listed or signed 
 a real clinic: anyone who can open the page could act as any of its staff. The verify-tellmed
 launcher turns it on for its throwaway runs.
 
+**Sign-in link on screen** (`SIGNIN_LINK_ON_SCREEN`, `patient/startAnswer.ts`): the patient-side
+counterpart, a demo switch off by default. With Vonage keys, `POST /api/patient/start` answers
+only `{ texted }` and the link goes by text alone; exactly `true` puts the link in the answer as
+well, so the screen shows it. Keep it off for a real clinic: anyone who can type a phone number
+can then sign in as that patient. Without Vonage keys (the drives, a fresh clone) the link is
+always shown.
+
 Patient entry (`/api/patient`): `GET /clinic/:slug` (public name), `POST /start` (`{ slug, phone,
-language }`; finds or creates the patient for that clinic and phone, answers `{ link, texted }`;
-texts the link only when Vonage has keys and the cap allows it (`patient/smsCap.ts`, pure and
-tested, per process: 3 texts to one number in 10 minutes, 60 in an hour); a text that fails is
-logged as `sms failed: …` without the number and answers `texted: false`; the screen shows the
-link either way),
+language }`; finds or creates the patient for that clinic and phone, answers `{ texted, link? }`;
+texts the link only when Vonage has keys, the cap allows it (`patient/smsCap.ts`, pure and
+tested, per process: 3 texts to one number in 10 minutes, 60 in an hour) and the link has an
+origin (`patient/smsOrigin.ts`, pure and tested: `PUBLIC_ORIGIN`, an http(s) origin; without it
+the request URL's own origin outside production and no text at all in production, logged once as
+`sms held: …`; never the `Origin` header); a text that fails is
+logged as `sms failed: …` without the number or the token and answers `texted: false`. The link is in the answer only when Vonage has no keys or
+`SIGNIN_LINK_ON_SCREEN` is exactly `true` (`patient/startAnswer.ts`, pure and tested; a demo
+switch, off by default: anyone who can type a phone number can then sign in as that patient);
+with keys and the switch off it never is, also when the text failed or the cap held it back.
+The screen shows the link when it has one; texted without one, "open it on your phone"
+(`[data-testid="link-on-phone"]`); not texted without one, a line under the form to try again
+in a few minutes (`[data-testid="not-texted"]`), the form still usable),
 `GET /link/:token`, `GET /me`, `GET /appointments`, and `POST /intake` (`{ language }`; the
 patient's open intake or a new one), after which the screen goes to `/c/:slug/intake/:intakeId`.
 Phones are stored in international form (`+` and digits).
@@ -461,7 +478,10 @@ large "Start talking" button asks for the tap. The patient's appointments stay l
   standing action. An intake with no turns gets the greeting first, in `language`.
 - `POST /:id/turn` `{ text, language?, marked?, continues? }` returns `{ say, facts, action }`.
   `marked: true` means the patient pressed Done (or ×) on the body picture with at least one mark
-  (a pin, or a line drawn before the picture was tap-only). `continues: true` means the patient kept talking: `text` is appended to
+  (a pin, or a line drawn before the picture was tap-only); the server believes it only when the
+  intake has a stored pin or line, asked again over about a second so the last tap's save can
+  land (`intake/marks.ts`, tested), and otherwise handles the turn as if the flag were absent.
+  `continues: true` means the patient kept talking: `text` is appended to
   their last turn, the agent's turns after it (never said) are deleted, and what they asked is due
   again (a deleted body-picture question clears `facts.body_map`, a deleted re-ask sets it back to
   `asked`, a deleted question, medical or basics, drops exactly the last key of `facts.asked`;
@@ -653,6 +673,9 @@ back depends on the final `action` (offered times and emergencies can't). Later 
 - `pnpm dev`: server on `PORT` (default 8787) and Vite on `WEB_PORT` (default 5173, fails if taken)
   from the root `.env`. Vite proxies `/api` to the server and accepts `.ts.net` hosts.
 - `pnpm check` (Biome and oxlint), `pnpm fix`, `pnpm typecheck`, `pnpm build`.
+- The server's request log (`hono/logger` through `printRedacted`, `src/logRedact.ts`, tested)
+  shows a sign-in link's path as `/api/patient/link/[token]`. `docs/security.md` lists what
+  protects the app and a verdict on each finding of Aikido's code review; keep it true.
 - `pnpm build && pnpm start`: the whole app on `PORT` from one Node process, no Vite. When
   `apps/web/dist/index.html` exists, the server (`src/index.ts`) serves the built files and
   `index.html` for every other non-`/api` path, so the router's paths survive a reload; without a
@@ -762,5 +785,7 @@ back depends on the final `action` (offered times and emergencies can't). Later 
   tile against BodyParts3D (36 of 38 tiles front, 29 of 34 back); its muscles mostly are not (12 of
   28, 3 of 24). One adult male pose. The clinic sees the structure under a mark as a location, never
   as a finding. v2 has no organs, vessels or nerves; v1's (school-level) are on another pose.
-- **The Vonage client has never run against a live service.** Postgres has (ClickHouse managed
-  Postgres 19; `search_path` as a connection parameter works there).
+- **Vonage has run against the live service** (29 Nov 2026: a text from the live demo reached a
+  real phone). Delivery reports are not read, so a text the carrier drops goes unnoticed. Postgres
+  has run live too (ClickHouse managed Postgres 19; `search_path` as a connection parameter works
+  there).

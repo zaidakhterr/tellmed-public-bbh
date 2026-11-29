@@ -14,6 +14,8 @@ export const strings = defineStrings({
     wouldText: "We would text you this link. For the demo, open it here:",
     texted: "We texted you a link. You can also open it here:",
     openLink: "Open my link",
+    onPhone: "We sent a link to your phone. Open it there to continue.",
+    notTexted: "We could not send the text. Please try again in a few minutes.",
     hello: "Hello",
     appointments: "Your appointments",
     with: "with",
@@ -33,6 +35,10 @@ export const strings = defineStrings({
     wouldText: "Diesen Link würden wir Ihnen per SMS schicken. Für die Demo öffnen Sie ihn hier:",
     texted: "Wir haben Ihnen einen Link geschickt. Sie können ihn auch hier öffnen:",
     openLink: "Meinen Link öffnen",
+    onPhone:
+      "Wir haben Ihnen einen Link aufs Handy geschickt. Öffnen Sie ihn dort, um weiterzumachen.",
+    notTexted:
+      "Wir konnten die SMS nicht senden. Bitte versuchen Sie es in ein paar Minuten noch einmal.",
     hello: "Hallo",
     appointments: "Ihre Termine",
     with: "bei",

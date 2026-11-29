@@ -334,4 +334,5 @@ It is a drawing of one adult male pose, not a clinical map.
 - **Static checks**: `pnpm typecheck`, and `pnpm check` (Biome plus oxlint with strict vendored
   rules).
 - **Not covered by automation**: a live voice conversation (checked by hand, and in headless
-  Chrome with a fake microphone), SMS delivery, and behaviour on real phones.
+  Chrome with a fake microphone), SMS delivery (a text from the live demo reached a real phone once;
+  delivery reports are not read), and behaviour on real phones.
