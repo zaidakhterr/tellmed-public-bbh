@@ -23,6 +23,7 @@ import {
   type StaffSession,
   staffBySession,
 } from "./db/sessions.ts";
+import { secureCookie } from "./guard/secureCookie.ts";
 import { admitPatientLink, type LinkRequest } from "./patient/linkStore.ts";
 import {
   linkExpiry,
@@ -134,15 +135,23 @@ export async function openPatientLink(
   return state === "unknown" || !link ? { state: "unknown" } : { state, link };
 }
 
-const cookieOptions = {
-  httpOnly: true,
-  sameSite: "Lax",
-  path: "/",
-  secure: process.env.NODE_ENV === "production",
-} as const;
+/**
+ * The session cookies' options; `Secure` in production and whenever the request came over HTTPS
+ * (`guard/secureCookie.ts`), so a deployment without `NODE_ENV=production` behind TLS still gets it.
+ */
+function cookieOptions(c: Context) {
+  const secure = secureCookie({
+    production: process.env.NODE_ENV === "production",
+    url: c.req.url,
+    forwardedProto: c.req.header("x-forwarded-proto"),
+    cfVisitor: c.req.header("cf-visitor"),
+  });
+
+  return { httpOnly: true, sameSite: "Lax", path: "/", secure } as const;
+}
 
 function setPatientCookie(c: Context, token: string): void {
-  setCookie(c, PATIENT_COOKIE, token, { ...cookieOptions, maxAge: sessionDays * 24 * 3600 });
+  setCookie(c, PATIENT_COOKIE, token, { ...cookieOptions(c), maxAge: sessionDays * 24 * 3600 });
 }
 
 /** Start a patient session and set its cookie (after a good link). */
@@ -167,7 +176,7 @@ export async function startStaffSession(c: Context, staffId: string): Promise<vo
   const expiresAt = new Date(Date.now() + staffSessionHours * hour);
 
   await insertStaffSession(staffId, hashToken(token), expiresAt);
-  setCookie(c, STAFF_COOKIE, token, { ...cookieOptions, maxAge: staffSessionHours * 3600 });
+  setCookie(c, STAFF_COOKIE, token, { ...cookieOptions(c), maxAge: staffSessionHours * 3600 });
 }
 
 export async function endStaffSession(c: Context): Promise<void> {
