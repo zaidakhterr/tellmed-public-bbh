@@ -15,6 +15,7 @@ import { type Language, languageSchema } from "../intake/facts.ts";
 import { isBusy } from "../intake/inflight.ts";
 import { intakeLimits, limitLines } from "../intake/limits.ts";
 import { errorClass } from "../intake/logSafe.ts";
+import { quietError } from "../intake/routeErrors.ts";
 import { type PatientEnv, requirePatient } from "../session.ts";
 
 const byId = z.object({ id: z.uuid() });
@@ -225,4 +226,6 @@ export const intake = new Hono<PatientEnv>()
     if (isBusy(finished)) return c.json(busyAnswer, 409);
 
     return c.json({ ok: true });
-  });
+  })
+  // Errors are logged by class only: a model error can quote the patient's words.
+  .onError(quietError);

@@ -13,6 +13,7 @@ import { candidatesFor, offerOf } from "../booking/offer.ts";
 import { type Preference, withChange } from "../booking/preference.ts";
 import { isBusy } from "../intake/inflight.ts";
 import { closeAndReport } from "../intake/report.ts";
+import { quietError } from "../intake/routeErrors.ts";
 import { stageOf } from "../intake/stage.ts";
 import { exclusive } from "../intake/turnLock.ts";
 import { type PatientEnv, requirePatient } from "../session.ts";
@@ -118,7 +119,9 @@ export const booking = new Hono<PatientEnv>()
 
       return c.json(answer.booked);
     },
-  );
+  )
+  // Errors are logged by class only: a model error can quote the patient's words.
+  .onError(quietError);
 
 type BookBody = { intakeId: string; doctorId: string; startsAt: string };
 
