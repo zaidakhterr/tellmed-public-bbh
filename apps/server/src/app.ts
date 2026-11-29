@@ -7,6 +7,9 @@ import { intake } from "./routes/intake.ts";
 import { patient } from "./routes/patient.ts";
 import { pins } from "./routes/pins.ts";
 import { voice } from "./routes/voice.ts";
+import { securityHeaders } from "./securityHeaders.ts";
+
+const sent = Object.entries(securityHeaders(process.env.NODE_ENV === "production"));
 
 /**
  * One chained expression, so `AppType` carries every path and payload to the
@@ -15,6 +18,12 @@ import { voice } from "./routes/voice.ts";
  */
 export const app = new Hono()
   .use(logger())
+  // On every answer, the web app's files included (index.ts mounts this chain first).
+  .use(async (c, next) => {
+    await next();
+
+    for (const [name, value] of sent) c.header(name, value);
+  })
   .get("/api/health", (c) => c.json({ ok: true, partners: partnerStatus() }))
   .route("/api/patient", patient)
   .route("/api/intake", intake)
