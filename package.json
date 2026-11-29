@@ -21,7 +21,8 @@
     "db:seed": "pnpm --filter @tellmed/server db:seed",
     "db:list": "pnpm --filter @tellmed/server db:list",
     "diagram": "node --env-file-if-exists=.env scripts/diagram.ts",
-    "diagram:import": "node scripts/diagram-import.ts"
+    "diagram:import": "node scripts/diagram-import.ts",
+    "organs": "node scripts/organs.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.9",

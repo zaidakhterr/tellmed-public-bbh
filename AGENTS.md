@@ -162,6 +162,15 @@ folder alone: **the app's agents don't change anything in `f13-diagram/`**. The 
 reads it only through `apps/web/src/atlas/manifest.ts`, which re-exports `atlasLayers`,
 `atlasFrame`, `AtlasLayer` and `diagramFigures` and adds `layerSvg(id)` and `layerPhoto(file)`; use
 those instead of globbing the SVG files. That file is the one place the app names the version.
+It also serves the clinic's organ layers (`organs`, `organs-back`; `organLayerIds`, `layerSvg`):
+`apps/web/src/atlas/organs/*.svg`, written by `pnpm organs` (`scripts/organs.ts`, tested by
+`scripts/organs.test.ts`, which fails while they are out of date) from the playground's data
+below, which it only reads. The playground and v2 share one frame (the right patella, sternum and
+right hand land within 0.15 units), so each playground file's placement matrix is baked into the
+path data (`isPointInFill` needs paths without transforms). Every organ (`level: "part"` of
+`organs` and `organs-deep`) is one `<g data-part data-name>`, the deep ones drawn first, the
+body's outline under them; male-only organs are left out (one male body). No lungs (the source has
+bronchial trees only).
 
 ### Atlas playground
 
@@ -174,7 +183,8 @@ so the root `pnpm build` and the `Dockerfile` run it after the web app (whose bu
 `dist/`); the server serves it as static files and sends `/atlas/playground` on to the address
 with the slash (the one route in `src/index.ts`). In development it runs alone:
 `pnpm --filter @tellmed/atlas-playground dev` (port 5174, `/atlas/playground/`); `pnpm dev` does
-not serve it. It is not linked from any app screen and shares no code with `apps/web`.
+not serve it. It is not linked from any app screen and shares no code with `apps/web` (the
+clinic's organ layers are generated from its data, see Body diagram).
 `f13-diagram/pipeline/` holds the scripts that drew and checked it, as they were run (`as-run/`
 is outside Biome and oxlint; `f13-request.ts` is the one F13 call, through `@tellmed/partners`),
 and its `README.md` the steps, the pass rule and the numbers. The `public/atlas/` data is outside
@@ -241,7 +251,9 @@ The intake screen composes three parts through fixed interfaces:
   person as close and as loud as the patient, a loud noise, or the room's words before the patient
   first speaks.
 - `<BodyPins intakeId readOnly? />` loads and saves its own marks through `/api/pins` (built):
-  front and back, the skeleton by default and the muscles one tap away. Tapping is the only tool:
+  front and back, the skeleton by default and the muscles one tap away; `readOnly` (the clinic)
+  adds Organs as a third layer, loaded only when picked (about 18 KB front and 15 KB back,
+  Brotli), its names read from the figure. Tapping is the only tool:
   a tap without movement drops a pin, a tap on a pin removes it, Clear empties the side. There is
   no pen: the patient draws nothing, and a one-finger drag pans a zoomed picture and never drops a
   pin. Zoom with buttons or two fingers; one finger never scrolls the page. A pin is
@@ -338,7 +350,8 @@ that account's default (`SignedIn` is keyed by the account id).
   clinic's time zone) grouped by day. Names wrap rather than being cut.
 - **One appointment** (`/clinic/appointments/:id`): `<BodyPins readOnly />` (which lists, per pin
   and drawn line, the named parts of the shown layer under it, read from the position with
-  `partsUnder` in `atlas/Body.tsx`, worded as a location, `[data-under-marks]`), the summary, the
+  `partsUnder` in `atlas/Body.tsx`, worded as a location, `[data-under-marks]`; on Skeleton,
+  Muscles or Organs), the summary, the
   report grid, quotes and the transcript in a tab (the arrow keys switch the tab at once,
   `activateOnFocus`). Back goes back in the history when the page was opened from the calendar
   or the list (their links carry the router state `fromPortal`, `clinic/doctors.ts`), so it

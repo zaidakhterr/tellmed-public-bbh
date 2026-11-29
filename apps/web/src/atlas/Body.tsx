@@ -1,6 +1,6 @@
 import DOMPurify from "dompurify";
 import { useEffect, useRef, useState } from "react";
-import { type AtlasLayer, atlasFrame, atlasLayers, layerSvg } from "./manifest.ts";
+import { atlasFrame, atlasLayers, layerSvg, organLayerIds } from "./manifest.ts";
 
 /**
  * One atlas layer drawn plainly on the shared body frame, for pictures the app
@@ -54,8 +54,38 @@ function load(id: string) {
   return loading;
 }
 
-export function atlasLayer(id: string): AtlasLayer | undefined {
-  return atlasLayers.find((layer) => layer.id === id);
+/** What drawing a layer on the frame needs: its fit and its named parts. */
+export type BodyLayer = { id: string; scale: number | null; parts: { id: string; name: string }[] };
+
+/**
+ * The v2 layers, then the clinic's organ layers: drawn on the frame itself (scale 1), their
+ * parts read from the figure (`data-part`, `data-name`) once it is drawn, so their names load
+ * with the figure and not with the page.
+ */
+const bodyLayers = new Map<string, BodyLayer>([
+  ...atlasLayers.map((layer): [string, BodyLayer] => [layer.id, layer]),
+  ...organLayerIds.map((id): [string, BodyLayer] => [id, { id, scale: 1, parts: [] }]),
+]);
+
+function learnParts(id: string, picture: Element) {
+  const layer = bodyLayers.get(id);
+
+  if (!layer || !organLayerIds.includes(id) || layer.parts.length > 0) return;
+
+  const parts = new Map<string, string>();
+
+  for (const group of picture.querySelectorAll("[data-part][data-name]")) {
+    const part = group.getAttribute("data-part");
+    const name = group.getAttribute("data-name");
+
+    if (part && name) parts.set(part, name);
+  }
+
+  bodyLayers.set(id, { ...layer, parts: [...parts].map(([part, name]) => ({ id: part, name })) });
+}
+
+export function atlasLayer(id: string): BodyLayer | undefined {
+  return bodyLayers.get(id);
 }
 
 /** The layer's name for a part id, or undefined when the layer doesn't name it. */
@@ -120,6 +150,8 @@ export function BodyFigure({
     picture.setAttribute("class", "h-full w-full");
 
     for (const gone of picture.querySelectorAll(furniture)) gone.remove();
+
+    learnParts(layer.id, picture);
 
     element.replaceChildren(fragment);
     onDrawnRef.current?.(layer.id);

@@ -14,6 +14,11 @@ const svgs = import.meta.glob<string>("../../../../f13-diagram/v2/svg/*.svg", {
   import: "default",
 });
 
+// The clinic's organ layers, composed from the atlas playground's data by `pnpm organs` (same
+// frame as v2; each organ's name is in its group's `data-name`). Lazy like the v2 figures: only
+// a page that draws one loads it.
+const organSvgs = import.meta.glob<string>("./organs/*.svg", { query: "?raw", import: "default" });
+
 const photos = import.meta.glob<string>("../../../../f13-diagram/v2/photo/*.webp", {
   query: "?url",
   import: "default",
@@ -24,10 +29,21 @@ function fileName(path: string) {
   return path.slice(path.lastIndexOf("/") + 1);
 }
 
-const svgByFile = new Map(Object.entries(svgs).map(([path, load]) => [fileName(path), load]));
+const svgByFile = new Map(
+  [...Object.entries(svgs), ...Object.entries(organSvgs)].map(([path, load]) => [
+    fileName(path),
+    load,
+  ]),
+);
+
 const photoByFile = new Map(Object.entries(photos).map(([path, url]) => [fileName(path), url]));
 
-/** Loads a layer's SVG markup by layer id (`skeleton` reads svg/skeleton.svg). */
+/** The organ layers' ids (`organs`, `organs-back`): drawn on the frame itself, named by their figure. */
+export const organLayerIds = Object.keys(organSvgs).map((path) =>
+  fileName(path).replace(/\.svg$/, ""),
+);
+
+/** Loads a layer's SVG markup by layer id (`skeleton` reads svg/skeleton.svg, `organs` organs/organs.svg). */
 export function layerSvg(id: string): Promise<string> {
   const load = svgByFile.get(`${id}.svg`);
 

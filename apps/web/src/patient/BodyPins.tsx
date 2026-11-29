@@ -42,6 +42,7 @@ const strings = defineStrings({
     back: "Back",
     muscles: "Muscles",
     skeleton: "Skeleton",
+    organs: "Organs",
     start: "Tap where it hurts",
     hint: "Tap to drop a pin. Tap a pin to remove it.",
     noPins: "Nothing marked on this side.",
@@ -67,6 +68,7 @@ const strings = defineStrings({
     back: "Hinten",
     muscles: "Muskeln",
     skeleton: "Skelett",
+    organs: "Organe",
     start: "Tippen Sie, wo es weh tut",
     hint: "Tippen Sie für einen Punkt. Tippen Sie auf einen Punkt, um ihn zu entfernen.",
     noPins: "Auf dieser Seite ist nichts markiert.",
@@ -161,11 +163,13 @@ type Stroke = { view: View; points: Point[] };
 
 type Box = { x: number; y: number; width: number; height: number };
 
+type LayerChoice = { id: string; label: "muscles" | "skeleton" | "organs" };
+
 /**
  * The layers a patient may pick per view, the first one shown first: the skeleton, whose
  * tiles are almost all checked against the dataset, then the partly unchecked muscles.
  */
-const layersByView: Record<View, { id: string; label: "muscles" | "skeleton" }[]> = {
+const layersByView: Record<View, LayerChoice[]> = {
   front: [
     { id: "skeleton", label: "skeleton" },
     { id: "muscles", label: "muscles" },
@@ -174,6 +178,15 @@ const layersByView: Record<View, { id: string; label: "muscles" | "skeleton" }[]
     { id: "skeleton-back", label: "skeleton" },
     { id: "muscles-back", label: "muscles" },
   ],
+};
+
+/**
+ * The clinic also sees the organs (`atlas/organs/`, from the atlas playground's data on the same
+ * frame), loaded only when picked. The patient's picture stays at two layers.
+ */
+const clinicLayersByView: Record<View, LayerChoice[]> = {
+  front: [...layersByView.front, { id: "organs", label: "organs" }],
+  back: [...layersByView.back, { id: "organs-back", label: "organs" }],
 };
 
 const maxZoom = 6;
@@ -374,6 +387,7 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
   });
 
   const layer = layers[view];
+  const choices = readOnly ? clinicLayersByView : layersByView;
   // The layer whose figure is in the page: the clinic's names are read from its geometry.
   const [drawnLayer, setDrawnLayer] = useState<string>();
   const [zoom, setZoom] = useState<Zoom>(noZoom);
@@ -740,7 +754,7 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
       data-focus={focused ?? "none"}
       data-zoom={zoom.scale.toFixed(2)}
     >
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented>
           {(["front", "back"] as const).map((each) => (
             <Segment key={each} pressed={view === each} onClick={() => showView(each)}>
@@ -753,9 +767,9 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
             </Segment>
           ))}
         </Segmented>
-        {layersByView[view].length > 1 && (
+        {choices[view].length > 1 && (
           <Segmented>
-            {layersByView[view].map((each) => (
+            {choices[view].map((each) => (
               <Segment
                 key={each.id}
                 pressed={layer === each.id}

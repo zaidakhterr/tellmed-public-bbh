@@ -257,7 +257,9 @@ Limits: it is checked against a 3D atlas, not reviewed by a clinician. Drawings 
 are shown dashed and marked unchecked. Vessels are mostly unchecked and hidden (`?systems=vessels`
 shows them). Nerves, lung tissue and lymphatics are not in the source data. A mark on the body
 names a location, not a finding. The app's own body picture (`f13-diagram/v2`) still has the
-earlier muscles; the newer muscles and the organs are only in the playground so far.
+earlier muscles; the newer muscles are only in the playground so far. Its organs (no
+male-only ones) are also on the clinic's appointment page, as a third layer under the
+patient's marks (`pnpm organs` writes them from the playground's data).
 
 The viewer and its data are in `f13-diagram/playground/` (`pnpm build` builds it into the web
 app's `dist/atlas/playground/`; `pnpm --filter @tellmed/atlas-playground dev` runs it alone). The
@@ -288,8 +290,8 @@ scripts that drew and checked it, with what a re-run needs, are in `f13-diagram/
   patient speaking and listening uses both.
 - **The body picture is a drawing of a 3D dataset, not a clinical map.** It was drawn by F13
   Espresso from BodyParts3D renders and checked tile by tile against the dataset: most of the
-  skeleton passed, most of the muscles are still unchecked. One adult male pose; no organs,
-  vessels or nerves; part names in English only.
+  skeleton passed, most of the muscles are still unchecked. One adult male pose; organs only
+  on the clinic's appointment page (no lungs), no vessels or nerves; part names in English only.
 - **One clinic.** Clinics are created by the seed; `/clinic/register` is a "coming soon" page.
 - **One server process.** Each intake's turns are kept in order by an in-process lock, so the app
   is not ready to run as several instances.
