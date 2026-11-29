@@ -777,8 +777,20 @@ function caseByKey(key: string): Case {
 }
 
 /**
+ * The generated appointments go first, before the original fifteen move: yesterday's calendar
+ * must not hold the slots those move to. `seedCalendar` writes them again.
+ */
+async function clearCalendar(sql: TransactionSql): Promise<void> {
+  await sql`
+    delete from appointments
+    where clinic_id = ${clinicId}
+      and id >= ${seedId(9, generatedFrom)}::uuid and id < ${seedId(9, generatedTo)}::uuid
+  `;
+}
+
+/**
  * The working practice's calendar on top of the original rows: the generated appointments are
- * deleted and written again (around every other booking, the original fifteen included), with
+ * written again (around every other booking, the original fifteen included), with
  * their intakes, turns and pins; a generated intake no appointment uses any more goes.
  */
 async function seedCalendar(sql: TransactionSql, today: string): Promise<number> {
@@ -786,12 +798,6 @@ async function seedCalendar(sql: TransactionSql, today: string): Promise<number>
   const all = [...pools.general, ...pools.orthopaedics, ...pools.cardiology];
 
   await seedPoolPatients(sql, all);
-
-  await sql`
-    delete from appointments
-    where clinic_id = ${clinicId}
-      and id >= ${seedId(9, generatedFrom)}::uuid and id < ${seedId(9, generatedTo)}::uuid
-  `;
 
   const days = planDays(today);
 
@@ -972,6 +978,7 @@ if (import.meta.main) {
   await withSql((sql) =>
     sql.begin(async (tx) => {
       await seedClinic(tx, await holdsGermanSeed(tx));
+      await clearCalendar(tx);
       await seedPatients(tx);
 
       const [today] = await tx<{ day: string }[]>`
