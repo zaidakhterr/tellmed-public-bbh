@@ -37,8 +37,9 @@ on a phone) is the upcoming list by day.
 Preconditions:
 
 - A ready run. `verify.ts` starts the run's server with `DEMO_ACCOUNTS=true`. The seed gives the
-  clinic six accounts (reception, admin, one per doctor) and about fifteen appointments around
-  the seed day; Emilia Schulz's (Dr. Brandt, 10:20, completed intake) is always on the seed day.
+  clinic six accounts (reception, admin, one per doctor) and a full practice's calendar around
+  the seed day (about 18 to 26 appointments a weekday); Emilia Schulz's (Dr. Brandt, 10:20,
+  completed intake) is always on the seed day.
 
 - **Sign in.** `ctx.signInStaff()` fills the form; `/api/clinic/me` is reception; the calendar
   shows. Shot `calendar-phone`.
