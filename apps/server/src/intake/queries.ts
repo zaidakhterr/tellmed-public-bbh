@@ -3,6 +3,7 @@ import { withSql } from "@tellmed/partners/postgres";
 import type { Basics } from "./basics.ts";
 import { type Facts, type Language, languageSchema, storedFacts } from "./facts.ts";
 import type { Report, Specialty, Turn } from "./model.ts";
+import { type SaveOutcome, saveOutcome } from "./reportJob.ts";
 import { type IntakeStatus, type Stage, stageOf } from "./stage.ts";
 
 export type IntakeRow = {
@@ -19,6 +20,9 @@ export type IntakeRow = {
   hasReport: boolean;
   /** The basics already on the patient row. */
   basics: Basics;
+  /** Patient turns stored, and the length of the last one (0 without one), for `limits.ts`. */
+  patientTurns: number;
+  lastPatientChars: number;
 };
 
 /** The row as stored: languages unchecked, the stage still two columns, the basics nullable. */
@@ -47,7 +51,12 @@ export async function findIntake(
              c.name as "clinicName", c.timezone as "timeZone", i.facts,
              i.specialty_id as "specialtyId", (i.report is not null) as "hasReport",
              p.name, to_char(p.date_of_birth, 'YYYY-MM-DD') as "dateOfBirth", p.height_cm as "heightCm",
-             p.weight_kg::float8 as "weightKg"
+             p.weight_kg::float8 as "weightKg",
+             (select count(*) from intake_turns t
+              where t.intake_id = i.id and t.role = 'patient')::int as "patientTurns",
+             coalesce((select length(t.text) from intake_turns t
+              where t.intake_id = i.id and t.role = 'patient'
+              order by t.id desc limit 1), 0)::int as "lastPatientChars"
       from intakes i
       join patients p on p.id = i.patient_id
       join clinics c on c.id = i.clinic_id
@@ -72,6 +81,8 @@ export async function findIntake(
     timeZone: row.timeZone,
     facts: storedFacts.parse(row.facts),
     hasReport: row.hasReport,
+    patientTurns: row.patientTurns,
+    lastPatientChars: row.lastPatientChars,
     basics: {
       name: row.name ?? undefined,
       dateOfBirth: row.dateOfBirth ?? undefined,
@@ -156,8 +167,24 @@ export async function setSpecialty(intakeId: string, clinicId: string, key: stri
   );
 }
 
-export async function markEmergency(intakeId: string): Promise<void> {
-  await withSql((sql) => sql`update intakes set status = 'emergency' where id = ${intakeId}`);
+/**
+ * Mark an open intake an emergency, under its row lock (the same one a booking
+ * takes, `booking/db.ts`). False when it was no longer open: a booking closed
+ * it first, so it keeps its appointment and stays completed (`stage.ts`
+ * refuses completed to emergency). A booking after this sees the emergency and
+ * creates no appointment. So an emergency intake never has an appointment.
+ */
+export async function markEmergency(intakeId: string): Promise<boolean> {
+  const rows = await withSql(
+    (sql) => sql`
+      update intakes set status = 'emergency'
+      where id = ${intakeId} and status = 'open'
+        and not exists (select 1 from appointments where intake_id = ${intakeId})
+      returning id
+    `,
+  );
+
+  return rows.length > 0;
 }
 
 export async function markCompleted(intakeId: string): Promise<void> {
@@ -169,7 +196,8 @@ export async function markCompleted(intakeId: string): Promise<void> {
   );
 }
 
-export type ReportJob = { facts: Facts; clinicLanguage: Language };
+/** A claimed report job; `claim` is the claim's time as stored, which the save must still find. */
+export type ReportJob = { facts: Facts; clinicLanguage: Language; claim: string };
 
 /**
  * Claim the report job for a completed intake without a report, in one
@@ -182,14 +210,14 @@ export async function claimReport(
   completedBefore = 0,
 ): Promise<ReportJob | undefined> {
   const rows = await withSql(
-    (sql) => sql<{ facts: Facts; clinicLanguage: string }[]>`
+    (sql) => sql<{ facts: Facts; clinicLanguage: string; claim: string }[]>`
       update intakes i set report_started_at = now()
       from clinics c
       where i.id = ${intakeId} and c.id = i.clinic_id
         and i.status = 'completed' and i.report is null
         and i.completed_at <= now() - make_interval(secs => ${completedBefore})
         and (i.report_started_at is null or i.report_started_at < now() - interval '1 minute')
-      returning i.facts, c.language as "clinicLanguage"
+      returning i.facts, c.language as "clinicLanguage", i.report_started_at::text as claim
     `,
   );
 
@@ -199,15 +227,32 @@ export async function claimReport(
     row && {
       facts: storedFacts.parse(row.facts),
       clinicLanguage: fallbackLanguage.parse(row.clinicLanguage),
+      claim: row.claim,
     }
   );
 }
 
-export async function saveReport(intakeId: string, report: Report, summary: string): Promise<void> {
-  await withSql(
-    (sql) =>
-      sql`update intakes set report = ${sql.json(report)}, summary = ${summary} where id = ${intakeId}`,
+/**
+ * Save the report only while the job still holds its claim: a runner whose
+ * claim went stale and was taken by another writes nothing ("lost"), so an
+ * old run can't overwrite a newer report. The claim is compared as stored
+ * (text keeps the microseconds a JavaScript date would drop).
+ */
+export async function saveReport(
+  intakeId: string,
+  claim: string,
+  report: Report,
+  summary: string,
+): Promise<SaveOutcome> {
+  const rows = await withSql(
+    (sql) => sql`
+      update intakes set report = ${sql.json(report)}, summary = ${summary}
+      where id = ${intakeId} and report is null and report_started_at = ${claim}::timestamptz
+      returning id
+    `,
   );
+
+  return saveOutcome(rows.length);
 }
 
 type SpecialtyRow = { key: string; nameEn: string; nameDe: string };

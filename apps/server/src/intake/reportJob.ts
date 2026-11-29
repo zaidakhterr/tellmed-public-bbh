@@ -23,11 +23,28 @@ const waits = [0, 2000, 5000];
 
 export const firstAttempt: Attempt = { number: 1, waitMs: 0 };
 
-/** The attempt after this one: none once the report is written or the last one failed. */
-export function nextAttempt(attempt: Attempt, outcome: "written" | "failed"): Attempt | undefined {
+/**
+ * What a save did: `written` while the job still held its claim, `lost` when
+ * the claim had gone stale and another runner took it (nothing is written).
+ */
+export type SaveOutcome = "written" | "lost";
+
+/** The conditional save's updated rows as an outcome. */
+export function saveOutcome(updatedRows: number): SaveOutcome {
+  return updatedRows > 0 ? "written" : "lost";
+}
+
+/** An attempt's end: saved, lost its claim, or failed (the model or the database). */
+export type AttemptOutcome = SaveOutcome | "failed";
+
+/**
+ * The attempt after this one: none once the report is written, once the claim
+ * is lost (the runner that holds it now writes the report), or after the last failure.
+ */
+export function nextAttempt(attempt: Attempt, outcome: AttemptOutcome): Attempt | undefined {
   const waitMs = waits[attempt.number];
 
-  if (outcome === "written" || waitMs === undefined) return undefined;
+  if (outcome !== "failed" || waitMs === undefined) return undefined;
 
   return { number: attempt.number + 1, waitMs };
 }

@@ -14,7 +14,7 @@ import {
   questions,
   settle,
 } from "./flow.ts";
-import { oneAtATime, settled } from "./inflight.ts";
+import { busy, isBusy, oneAtATime, settled } from "./inflight.ts";
 
 const specialties = ["general", "orthopaedics"];
 const allOnFile: OnFile = { name: true, date_of_birth: true, height_weight: true };
@@ -233,10 +233,40 @@ test("one turn at a time per intake: the next one waits, and a reload waits for 
   ]);
 });
 
-test("a failed turn frees the intake, and a hung one only for the wait limit", async () => {
+test("a failed turn frees the intake; behind a hung one the next is refused, never run alongside", async () => {
   await assert.rejects(oneAtATime("c", () => Promise.reject(new Error("model down"))));
   assert.equal(await oneAtATime("c", async () => "next"), "next");
 
-  void oneAtATime("d", () => new Promise(() => {}), 50);
-  assert.equal(await oneAtATime("d", async () => "after the limit", 50), "after the limit");
+  let ran = false;
+  let release = () => {};
+
+  const hung = oneAtATime(
+    "d",
+    () =>
+      new Promise<string>((resolve) => {
+        release = () => resolve("hung one done");
+      }),
+    50,
+  );
+
+  const second = await oneAtATime(
+    "d",
+    async () => {
+      ran = true;
+
+      return "ran alongside";
+    },
+    50,
+  );
+
+  assert.equal(second, busy);
+  assert.ok(isBusy(second));
+  assert.equal(ran, false);
+
+  // The refused one does not free the intake: a third still waits for the hung one.
+  const third = oneAtATime("d", async () => "after the hung one", 1000);
+
+  release();
+  assert.equal(await hung, "hung one done");
+  assert.equal(await third, "after the hung one");
 });
