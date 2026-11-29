@@ -152,6 +152,14 @@ function precompressed(): Plugin {
   };
 }
 
+/** `DEV_ALLOWED_HOSTS` as Vite's list; empty or unset leaves Vite's own default (localhost). */
+function devAllowedHosts(value: string | undefined): string[] {
+  return (value ?? "")
+    .split(",")
+    .map((host) => host.trim())
+    .filter(Boolean);
+}
+
 export default defineConfig(({ mode }) => {
   // PORT and WEB_PORT come from the root .env, the same file the server reads.
   const env = loadEnv(mode, "../..", "");
@@ -165,7 +173,9 @@ export default defineConfig(({ mode }) => {
       port: Number(env.WEB_PORT || 5173),
       // Fail when the port is taken instead of moving to the next one.
       strictPort: true,
-      allowedHosts: [".ts.net"],
+      // Hosts beyond localhost the dev server answers, from `DEV_ALLOWED_HOSTS` (comma separated;
+      // a leading dot allows a domain's subdomains). Unset: Vite's default, localhost only.
+      allowedHosts: devAllowedHosts(env.DEV_ALLOWED_HOSTS),
       proxy: { "/api": server },
     },
   };

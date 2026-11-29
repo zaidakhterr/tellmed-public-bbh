@@ -101,6 +101,14 @@ test("a ?week= that is not a real date falls back to this week", () => {
     assert.equal(askedMonday(bad, today), "2026-11-23", bad);
   }
 
+  // Out of range: the week of 31 Dec 9999 would end in year 10000, which `YYYY-MM-DD` can't hold.
+  for (const far of ["9999-12-31", "9999-12-27", "0001-01-01", "1969-12-31", "2101-01-01"]) {
+    assert.equal(askedMonday(far, today), "2026-11-23", far);
+  }
+
+  assert.equal(askedMonday("1970-01-01", today), "1969-12-29");
+  assert.equal(askedMonday("2100-12-31", today), "2100-12-27");
+
   assert.equal(isDay("2028-02-29"), true);
   assert.equal(isDay("2027-02-29"), false);
 });

@@ -4,7 +4,7 @@ import { Link, Route, Routes, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button.tsx";
 import { Skeleton } from "@/components/ui/skeleton.tsx";
-import { api } from "../api.ts";
+import { api, onStaffSessionLost } from "../api.ts";
 import { useStrings } from "../i18n/index.ts";
 import { Appointments } from "./Appointments.tsx";
 import { AppointmentView } from "./AppointmentView.tsx";
@@ -63,8 +63,21 @@ function Portal() {
     };
   }, []);
 
+  // Signed out only once the server says so: a failed request leaves the session valid, so the
+  // page stays signed in and says it.
+  const signOutFailed = t.signOutFailed;
+
   async function signOut() {
-    await api.clinic.logout.$post();
+    try {
+      const response = await api.clinic.logout.$post();
+
+      if (!response.ok) throw new Error(`Sign-out failed (${response.status})`);
+    } catch {
+      toast.error(signOutFailed, { id: "sign-out-failed" });
+
+      return;
+    }
+
     setSession({ state: "signed-out" });
   }
 
@@ -87,6 +100,11 @@ function Portal() {
     setSession({ state: "signed-out" });
     toast(sessionEnded, { id: "session-ended" });
   }, [sessionEnded]);
+
+  // Every clinic request passes through the API client, which reports a 401 here (api.ts).
+  const signedIn = session.state === "in";
+
+  useEffect(() => (signedIn ? onStaffSessionLost(lost) : undefined), [signedIn, lost]);
 
   const current = session.state === "in" ? session.staff.id : undefined;
   const demo = <DemoSwitcher current={current} onSignedIn={switched} />;
@@ -114,10 +132,11 @@ function Portal() {
 
   return (
     <>
-      {/* A new account starts with its own filter. */}
+      {/* A new account, or a new role or doctor for this one, starts over with its own filter,
+          and the pages drop whatever they still had in flight for the old scope. */}
       <SessionLost.Provider value={lost}>
         <SignedIn
-          key={session.staff.id}
+          key={`${session.staff.id}:${session.staff.role}:${session.staff.doctorId ?? ""}`}
           staff={session.staff}
           onSignOut={signOut}
           onStaff={(staff) => setSession({ state: "in", staff })}

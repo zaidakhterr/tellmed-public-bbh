@@ -15,22 +15,27 @@ export function refusalOf(status: number): Refusal {
   return "failed";
 }
 
-export type Polled<T> = { key: string; data: T | Refusal };
+/** `sent` numbers the requests of one key in the order they went out, from 1. */
+export type Polled<T> = { key: string; data: T | Refusal; sent: number };
 
 /**
- * The page's state after `next` arrived for `key`. A failure keeps the same key's data; a refusal
- * replaces it, and a new key starts over.
+ * The page's state after `next` arrived for `key`, the answer to request number `sent`. An answer
+ * to an older request than the one shown is dropped (it may come from before the account's scope
+ * narrowed). A failure keeps the same key's data; a refusal replaces it, and a new key starts over.
  */
 export function nextPolled<T>(
   previous: Polled<T> | undefined,
   key: string,
   next: T | Refusal,
+  sent: number,
 ): Polled<T> {
-  const held = previous?.key === key && !isRefusal(previous.data);
+  const sameKey = previous?.key === key;
 
-  if (next === "failed" && held) return previous;
+  if (sameKey && previous.sent > sent) return previous;
 
-  return { key, data: next };
+  if (next === "failed" && sameKey && !isRefusal(previous.data)) return previous;
+
+  return { key, data: next, sent };
 }
 
 export function isRefusal<T>(data: T | Refusal): data is Refusal {

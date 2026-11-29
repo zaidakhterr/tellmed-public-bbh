@@ -278,3 +278,15 @@ export function createGatedStream(
     },
   };
 }
+
+/** The one page whose switch may turn the gate off (`/dev/voice`, the voice test page). */
+export const gateTestPage = "/dev/voice";
+
+/**
+ * Whether the gate runs on the page at `path`. The switch remembered on the test page applies
+ * there alone: every other page, the intake included, always keeps other voices out, whatever a
+ * previous user of this browser switched.
+ */
+export function gateOnAt(path: string, remembered: boolean): boolean {
+  return path === gateTestPage ? remembered : true;
+}

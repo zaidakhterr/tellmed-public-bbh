@@ -2,7 +2,7 @@ import { GradiumClient, type SttRealtime, type TtsRealtime } from "@gradium/sdk"
 import { api, failure } from "../api.ts";
 import type { Language } from "../i18n/index.ts";
 import { type Activity, createActivity, glowLevel } from "./activity.ts";
-import { createGatedStream, type GateReading } from "./gate.ts";
+import { createGatedStream, type GateReading, gateOnAt } from "./gate.ts";
 import { chunkWindows, levelAt, type SpokenWindow } from "./spoken.ts";
 import { createTurn } from "./turns.ts";
 
@@ -67,8 +67,8 @@ const gateKey = "tellmed.voice.gate";
 let gateHere: boolean | undefined;
 
 /**
- * The near-field gate (see `gate.ts`): on unless switched off on /dev/voice.
- * Remembered per browser.
+ * The near-field gate's switch on /dev/voice (see `gate.ts`): on unless switched off there.
+ * Remembered per browser, and applied on /dev/voice alone (`gateOnAt`).
  */
 export function gateEnabled(): boolean {
   if (gateHere !== undefined) return gateHere;
@@ -328,7 +328,8 @@ export function createEngine(events: () => EngineEvents, language: () => Languag
       }
 
       const gated = createGatedStream({
-        enabled: gateEnabled,
+        // The test page's switch counts on that page only (gate.ts).
+        enabled: () => gateOnAt(location.pathname, gateEnabled()),
         // While the agent speaks, the patient's level is kept, so the room stays out.
         paused: () => speaking,
         send(frame) {
