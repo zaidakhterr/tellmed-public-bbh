@@ -1,5 +1,6 @@
-/** Queries behind sign-in: patient links, staff sessions and staff lookup. */
+/** Queries behind sign-in: patient links and sessions, staff sessions and staff lookup. */
 import { withSql } from "@tellmed/partners/postgres";
+import { patientAgeSql } from "./patientAge.ts";
 
 export type PatientSession = {
   id: string;
@@ -43,15 +44,100 @@ export async function insertPatientLink(
   );
 }
 
-/** The patient a valid, unexpired link belongs to. */
-export async function patientByLink(tokenHash: string): Promise<PatientSession | undefined> {
+const patientColumns = `
+  p.id, p.clinic_id as "clinicId", c.slug as "clinicSlug", p.name, p.phone, p.language
+`;
+
+export type PatientLink = { patientId: string; clinicSlug: string; expiresAt: Date };
+
+/** The link with this hash, good or expired (`patient/sessionRules.ts` decides). */
+export async function linkByHash(tokenHash: string): Promise<PatientLink | undefined> {
   const rows = await withSql(
-    (sql) => sql<PatientSession[]>`
-      select p.id, p.clinic_id as "clinicId", c.slug as "clinicSlug", p.name, p.phone, p.language
+    (sql) => sql<PatientLink[]>`
+      select l.patient_id as "patientId", c.slug as "clinicSlug", l.expires_at as "expiresAt"
       from patient_links l
       join patients p on p.id = l.patient_id
       join clinics c on c.id = p.clinic_id
-      where l.token_hash = ${tokenHash} and l.expires_at > now()
+      where l.token_hash = ${tokenHash}
+    `,
+  );
+
+  return rows[0];
+}
+
+/** Starts a session; sessions of the patient that have ended go at the same time. */
+export async function insertPatientSession(
+  patientId: string,
+  tokenHash: string,
+  expiresAt: Date,
+): Promise<void> {
+  await withSql((sql) =>
+    sql.begin(async (tx) => {
+      await tx`delete from patient_sessions where patient_id = ${patientId} and expires_at <= now()`;
+      await tx`insert into patient_sessions (token_hash, patient_id, expires_at)
+               values (${tokenHash}, ${patientId}, ${expiresAt})`;
+    }),
+  );
+}
+
+export type PatientSessionRow = PatientSession & { expiresAt: Date; lastSeenAt: Date };
+
+/** The session with this hash and its patient, good or ended (`sessionRules.ts` decides). */
+export async function patientBySession(tokenHash: string): Promise<PatientSessionRow | undefined> {
+  const rows = await withSql(
+    (sql) => sql<PatientSessionRow[]>`
+      select ${sql.unsafe(patientColumns)},
+             s.expires_at as "expiresAt", s.last_seen_at as "lastSeenAt"
+      from patient_sessions s
+      join patients p on p.id = s.patient_id
+      join clinics c on c.id = p.clinic_id
+      where s.token_hash = ${tokenHash}
+    `,
+  );
+
+  return rows[0];
+}
+
+export async function renewPatientSession(
+  tokenHash: string,
+  seenAt: Date,
+  expiresAt: Date,
+): Promise<void> {
+  await withSql(
+    (sql) => sql`
+      update patient_sessions set last_seen_at = ${seenAt}, expires_at = ${expiresAt}
+      where token_hash = ${tokenHash}
+    `,
+  );
+}
+
+export async function deletePatientSession(tokenHash: string): Promise<void> {
+  await withSql((sql) => sql`delete from patient_sessions where token_hash = ${tokenHash}`);
+}
+
+/** What the clinic has on file for the patient; `age` follows the clinic's rule (`patientAge.ts`). */
+export type PatientDetails = {
+  dateOfBirth: string | null;
+  age: number | null;
+  heightCm: number | null;
+  weightKg: number | null;
+};
+
+export async function patientDetails(patientId: string): Promise<PatientDetails | undefined> {
+  const rows = await withSql(
+    (sql) => sql<PatientDetails[]>`
+      select to_char(p.date_of_birth, 'YYYY-MM-DD') as "dateOfBirth",
+             ${sql.unsafe(patientAgeSql("i.facts"))} as age,
+             p.height_cm as "heightCm", p.weight_kg::float8 as "weightKg"
+      from patients p
+      join clinics c on c.id = p.clinic_id
+      -- The newest intake in which the patient stated an age.
+      left join lateral (
+        select facts from intakes
+        where patient_id = p.id and facts->>'age' ~ '^[0-9]{1,3}$'
+        order by created_at desc limit 1
+      ) i on true
+      where p.id = ${patientId}
     `,
   );
 

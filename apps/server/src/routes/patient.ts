@@ -4,15 +4,17 @@ import { withSql } from "@tellmed/partners/postgres";
 import { sendSms } from "@tellmed/partners/vonage";
 import { Hono } from "hono";
 import { z } from "zod";
+import { patientDetails } from "../db/sessions.ts";
 import { redactTokens } from "../logRedact.ts";
 import { createSmsCap } from "../patient/smsCap.ts";
 import { smsOrigin } from "../patient/smsOrigin.ts";
 import { type StartAnswer, startAnswer } from "../patient/startAnswer.ts";
 import {
   createPatientLink,
-  patientForToken,
+  endPatientSession,
+  openPatientLink,
   requirePatient,
-  setPatientCookie,
+  startPatientSession,
 } from "../session.ts";
 
 type Clinic = { id: string; slug: string; name: string };
@@ -183,20 +185,43 @@ export const patient = new Hono()
 
     return c.json(answer);
   })
-  // The texted link: its token becomes the session cookie.
+  // The texted link, good for 30 minutes and more than once (a message app's preview opens it
+  // too): it starts a session of its own. An expired one goes back to the call screen, which
+  // says so.
   .get("/link/:token", async (c) => {
-    const token = c.req.param("token");
-    const found = await patientForToken(token);
+    const opened = await openPatientLink(c.req.param("token"));
 
-    if (!found) return c.json({ error: "link invalid or expired" }, 401);
-    setPatientCookie(c, token);
+    if (opened.state === "unknown") return c.json({ error: "link invalid or expired" }, 401);
 
-    return c.redirect(`/c/${found.clinicSlug}`);
+    if (opened.state === "expired") return c.redirect(`/c/${opened.link.clinicSlug}?link=expired`);
+
+    await startPatientSession(c, opened.link.patientId);
+
+    return c.redirect(`/c/${opened.link.clinicSlug}`);
   })
-  .get("/me", requirePatient, (c) => {
-    const { id, clinicId, clinicSlug, name, phone, language } = c.var.patient;
+  // Signed in or not: the session row goes and the cookie is cleared.
+  .post("/logout", async (c) => {
+    await endPatientSession(c);
 
-    return c.json({ id, clinicId, clinicSlug, name, phone, language });
+    return c.body(null, 204);
+  })
+  // The patient, and what the clinic has on file for them (each field null until known).
+  .get("/me", requirePatient, async (c) => {
+    const { id, clinicId, clinicSlug, name, phone, language } = c.var.patient;
+    const details = await patientDetails(id);
+
+    return c.json({
+      id,
+      clinicId,
+      clinicSlug,
+      name,
+      phone,
+      language,
+      dateOfBirth: details?.dateOfBirth ?? null,
+      age: details?.age ?? null,
+      heightCm: details?.heightCm ?? null,
+      weightKg: details?.weightKg ?? null,
+    });
   })
   .get("/appointments", requirePatient, async (c) => {
     const rows = await appointmentsOf(c.var.patient.id);

@@ -1,22 +1,37 @@
 /**
  * Sign-in for patients and staff. Tokens are 32 random bytes in base64url;
- * only their SHA-256 hash is stored. A patient's link token is also their
- * session (cookie `tm_patient`); staff get a session token on login
- * (cookie `tm_staff`).
+ * only their SHA-256 hash is stored. A patient's texted link is good for 30
+ * minutes; opening it starts a session of its own (cookie `tm_patient`, 90
+ * days, renewed with use; `patient/sessionRules.ts`). Staff get a session
+ * token on login (cookie `tm_staff`).
  */
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import type { Context } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { createMiddleware } from "hono/factory";
 import {
+  deletePatientSession,
   deleteStaffSession,
   insertPatientLink,
+  insertPatientSession,
   insertStaffSession,
+  linkByHash,
+  type PatientLink,
   type PatientSession,
-  patientByLink,
+  patientBySession,
+  renewPatientSession,
   type StaffSession,
   staffBySession,
 } from "./db/sessions.ts";
+import {
+  linkExpiry,
+  linkMinutes,
+  linkState,
+  sessionDays,
+  sessionExpiry,
+  sessionGood,
+  shouldRenew,
+} from "./patient/sessionRules.ts";
 
 export type { PatientSession, StaffSession } from "./db/sessions.ts";
 
@@ -24,7 +39,6 @@ export const PATIENT_COOKIE = "tm_patient";
 export const STAFF_COOKIE = "tm_staff";
 
 const hour = 60 * 60 * 1000;
-const patientLinkHours = 24;
 const staffSessionHours = 24 * 7;
 
 export function newToken(): string {
@@ -60,18 +74,26 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return timingSafeEqual(actual, expected);
 }
 
-/** A sign-in link token for this patient, valid 24 hours. */
-export async function createPatientLink(patientId: string): Promise<string> {
+/** A sign-in link token for this patient, good for `minutes` (30 for a texted link). */
+export async function createPatientLink(
+  patientId: string,
+  minutes: number = linkMinutes,
+): Promise<string> {
   const token = newToken();
-  const expiresAt = new Date(Date.now() + patientLinkHours * hour);
 
-  await insertPatientLink(patientId, hashToken(token), expiresAt);
+  await insertPatientLink(patientId, hashToken(token), linkExpiry(new Date(), minutes));
 
   return token;
 }
 
-export async function patientForToken(token: string): Promise<PatientSession | undefined> {
-  return patientByLink(hashToken(token));
+/** The link behind a token and whether it still signs in. */
+export async function openPatientLink(
+  token: string,
+): Promise<{ state: "good" | "expired"; link: PatientLink } | { state: "unknown" }> {
+  const link = await linkByHash(hashToken(token));
+  const state = linkState(link, new Date());
+
+  return state === "unknown" || !link ? { state: "unknown" } : { state, link };
 }
 
 const cookieOptions = {
@@ -81,8 +103,24 @@ const cookieOptions = {
   secure: process.env.NODE_ENV === "production",
 } as const;
 
-export function setPatientCookie(c: Context, token: string): void {
-  setCookie(c, PATIENT_COOKIE, token, { ...cookieOptions, maxAge: patientLinkHours * 3600 });
+function setPatientCookie(c: Context, token: string): void {
+  setCookie(c, PATIENT_COOKIE, token, { ...cookieOptions, maxAge: sessionDays * 24 * 3600 });
+}
+
+/** Start a patient session and set its cookie (after a good link). */
+export async function startPatientSession(c: Context, patientId: string): Promise<void> {
+  const token = newToken();
+
+  await insertPatientSession(patientId, hashToken(token), sessionExpiry(new Date()));
+  setPatientCookie(c, token);
+}
+
+/** Sign the patient out: the session row goes and the cookie is cleared, signed in or not. */
+export async function endPatientSession(c: Context): Promise<void> {
+  const token = getCookie(c, PATIENT_COOKIE);
+
+  if (token) await deletePatientSession(hashToken(token));
+  deleteCookie(c, PATIENT_COOKIE, { path: "/" });
 }
 
 /** Start a staff session and set its cookie. */
@@ -101,10 +139,30 @@ export async function endStaffSession(c: Context): Promise<void> {
   deleteCookie(c, STAFF_COOKIE, { path: "/" });
 }
 
+/**
+ * The patient whose session the cookie holds. A use over a day after the last renewal pushes the
+ * session's end, and the cookie's, 90 days out again. A cookie from before sessions (a link
+ * token) finds no session: signed out.
+ */
 async function currentPatient(c: Context): Promise<PatientSession | undefined> {
   const token = getCookie(c, PATIENT_COOKIE);
 
-  return token ? patientForToken(token) : undefined;
+  if (!token) return undefined;
+
+  const hash = hashToken(token);
+  const row = await patientBySession(hash);
+  const now = new Date();
+
+  if (!row || !sessionGood(row, now)) return undefined;
+
+  if (shouldRenew(row, now)) {
+    await renewPatientSession(hash, now, sessionExpiry(now));
+    setPatientCookie(c, token);
+  }
+
+  const { id, clinicId, clinicSlug, name, phone, language } = row;
+
+  return { id, clinicId, clinicSlug, name, phone, language };
 }
 
 async function currentStaff(c: Context): Promise<StaffSession | undefined> {
