@@ -2,6 +2,7 @@ import { PartnerNotConfigured, partnerStatus } from "@tellmed/partners";
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { inlineScriptHashes } from "./csp.ts";
+import { printRedacted } from "./logRedact.ts";
 import { booking } from "./routes/booking.ts";
 import { clinic } from "./routes/clinic.ts";
 import { intake } from "./routes/intake.ts";
@@ -22,7 +23,8 @@ const sent = Object.entries(
  * chain in routes/<area>.ts; nothing here changes when an area grows.
  */
 export const app = new Hono()
-  .use(logger())
+  // The request log, with sign-in link tokens hidden (`logRedact.ts`).
+  .use(logger(printRedacted))
   // On every answer, the web app's files included (index.ts mounts this chain first).
   .use(async (c, next) => {
     await next();

@@ -4,6 +4,7 @@ import { withSql } from "@tellmed/partners/postgres";
 import { sendSms } from "@tellmed/partners/vonage";
 import { Hono } from "hono";
 import { z } from "zod";
+import { redactTokens } from "../logRedact.ts";
 import { createSmsCap } from "../patient/smsCap.ts";
 import {
   createPatientLink,
@@ -112,7 +113,9 @@ async function textLink(phone: string, text: string): Promise<boolean> {
 
     return true;
   } catch (error) {
-    console.warn(`sms failed: ${error instanceof Error ? error.message : "unknown error"}`);
+    console.warn(
+      redactTokens(`sms failed: ${error instanceof Error ? error.message : "unknown error"}`),
+    );
 
     return false;
   }
