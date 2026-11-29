@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { patientDetails } from "../db/sessions.ts";
 import { redactTokens } from "../logRedact.ts";
-import { phoneEnd, signInPath } from "../patient/linkRules.ts";
+import { linkCanGo, phoneEnd, signInPath } from "../patient/linkRules.ts";
 import { linkFor } from "../patient/linkStore.ts";
 import { linkState } from "../patient/sessionRules.ts";
 import { smsOrigin } from "../patient/smsOrigin.ts";
@@ -46,47 +46,36 @@ async function clinicBySlug(slug: string): Promise<Clinic | undefined> {
   return rows[0];
 }
 
-/** One patient per phone per clinic: the existing one, or a new one. */
-async function patientForPhone(clinicId: string, phone: string, language: string): Promise<string> {
-  const rows = await withSql(
-    (sql) => sql<{ id: string }[]>`
-      insert into patients (clinic_id, phone, language)
-      values (${clinicId}, ${phone}, ${language})
-      on conflict (clinic_id, phone) do update set phone = excluded.phone
-      returning id
-    `,
-  );
-
-  const [row] = rows;
-
-  if (!row) throw new Error("patient not saved");
-
-  return row.id;
-}
-
-/** The patient's newest open intake, or a new one in `language`. */
+/**
+ * The patient's newest open intake, or a new one in `language`. One transaction that locks the
+ * patient's row first, so two requests at once wait in turn and get the same intake.
+ */
 async function openIntake(clinicId: string, patientId: string, language: string): Promise<Intake> {
-  return withSql(async (sql) => {
-    const open = await sql<Intake[]>`
-      select id, status, language from intakes
-      where patient_id = ${patientId} and status = 'open'
-      order by created_at desc limit 1
-    `;
+  return withSql((sql) =>
+    sql.begin(async (tx) => {
+      await tx`select id from patients where id = ${patientId} for update`;
 
-    if (open[0]) return open[0];
+      const open = await tx<Intake[]>`
+        select id, status, language from intakes
+        where patient_id = ${patientId} and status = 'open'
+        order by created_at desc limit 1
+      `;
 
-    const created = await sql<Intake[]>`
-      insert into intakes (clinic_id, patient_id, language)
-      values (${clinicId}, ${patientId}, ${language})
-      returning id, status, language
-    `;
+      if (open[0]) return open[0];
 
-    const [row] = created;
+      const created = await tx<Intake[]>`
+        insert into intakes (clinic_id, patient_id, language)
+        values (${clinicId}, ${patientId}, ${language})
+        returning id, status, language
+      `;
 
-    if (!row) throw new Error("intake not saved");
+      const [row] = created;
 
-    return row;
-  });
+      if (!row) throw new Error("intake not saved");
+
+      return row;
+    }),
+  );
 }
 
 async function appointmentsOf(patientId: string): Promise<PastAppointment[]> {
@@ -148,8 +137,9 @@ export const patient = new Hono()
     return c.json({ slug: found.slug, name: found.name });
   })
   // Phone in, sign-in link out. The link is texted when Vonage has keys, the cap allows it and
-  // the server knows its public origin (`PUBLIC_ORIGIN`; outside production the request's URL),
-  // and returned to the browser only when no text can carry it or the demo switch is on.
+  // the server knows its public origin (`PUBLIC_ORIGIN`; outside production a loopback request
+  // URL), and returned to the browser only with the demo switch, or without keys outside
+  // production. When neither can happen, nothing is written.
   .post("/start", zValidator("json", start), async (c) => {
     const body = c.req.valid("json");
     const phone = normalisePhone(body.phone);
@@ -160,25 +150,34 @@ export const patient = new Hono()
 
     if (!found) return c.json({ error: "clinic not found" }, 404);
 
-    const patientId = await patientForPhone(found.id, phone, body.language);
+    const production = process.env.NODE_ENV === "production";
 
     // Never a request header: the origin decides where the token goes (`patient/smsOrigin.ts`).
     const origin = smsOrigin({
       publicOrigin: process.env.PUBLIC_ORIGIN,
-      production: process.env.NODE_ENV === "production",
+      production,
       requestUrl: c.req.url,
     });
 
     if (origin === undefined) holdTexts();
 
-    // Counted and stored in one transaction: no link past five live ones, none for a held text.
-    const made = await requestPatientLink({
-      patientId,
-      clinicId: found.id,
-      phone,
+    const delivery = {
       smsConfigured: isConfigured("vonage"),
       hasOrigin: origin !== undefined,
       onScreenSwitch: process.env.SIGNIN_LINK_ON_SCREEN,
+      production,
+    };
+
+    // No text possible and no link on screen: answer before any row is written.
+    if (!linkCanGo(delivery)) return c.json({ texted: false } satisfies StartAnswer);
+
+    // One transaction: the patient found or added, counted, the link stored. No link past five
+    // live ones, none for a held text, and then no new patient row either.
+    const made = await requestPatientLink({
+      clinicId: found.id,
+      phone,
+      language: body.language,
+      ...delivery,
     });
 
     const link = made.token === undefined ? undefined : `/api/patient/link/${made.token}`;
@@ -189,13 +188,9 @@ export const patient = new Hono()
       made.text &&
       (await textLink(phone, `${smsText[body.language]} ${origin}${link}`));
 
-    // The link goes to the browser only without SMS keys or with the demo switch (`startAnswer.ts`).
-    const answer: StartAnswer = startAnswer({
-      link,
-      texted,
-      smsConfigured: isConfigured("vonage"),
-      onScreenSwitch: process.env.SIGNIN_LINK_ON_SCREEN,
-    });
+    // The link goes to the browser only with the demo switch, or without SMS keys outside
+    // production (`startAnswer.ts`).
+    const answer: StartAnswer = startAnswer({ link, texted, ...delivery });
 
     return c.json(answer);
   })

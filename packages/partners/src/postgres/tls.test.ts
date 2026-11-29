@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   caText,
+  driverHosts,
   pemCertificates,
   planFromEnv,
   type TlsInput,
@@ -56,6 +57,53 @@ const allowed: [string, TlsInput, TlsSetting][] = [
     { url: `${remote}?sslmode=disable`, insecure: "true" },
     false,
   ],
+  // Production: a remote database is always verified.
+  ["production, remote, no CA: Node's public roots", { url: remote, production: true }, verified],
+  [
+    "production, sslmode=require can't turn the check off",
+    { url: `${remote}?sslmode=require`, production: true },
+    verified,
+  ],
+  [
+    "production, remote with a CA",
+    { url: remote, ca: caPem, production: true },
+    { rejectUnauthorized: true, ca: caPem },
+  ],
+  [
+    "production, the insecure switch is still the one way out",
+    { url: remote, insecure: "true", production: true },
+    "require",
+  ],
+  ["production, local stays plain", { url: local, production: true }, false],
+  // The hosts postgres.js really connects to decide local or remote.
+  [
+    "a host parameter naming a remote host makes a localhost URL remote",
+    { url: `${local}?host=db.example.test` },
+    "require",
+  ],
+  [
+    "in production that remote host is verified",
+    { url: `${local}?host=db.example.test`, production: true },
+    verified,
+  ],
+  [
+    "a host list with one remote host is remote",
+    { url: "postgres://a@localhost,db.example.test/app" },
+    "require",
+  ],
+  [
+    "postgres.js takes the last host parameter: a socket first is not enough",
+    { url: "postgres:///app?host=/var/run/postgresql&host=db.example.test" },
+    "require",
+  ],
+  ["a remote hostaddr is remote", { url: `${local}?hostaddr=203.0.113.7` }, "require"],
+  [
+    "no host in the URL: PGHOST decides",
+    { url: "postgres:///app", pgHost: "db.example.test" },
+    "require",
+  ],
+  ["no host and no PGHOST: localhost", { url: "postgres:///app" }, false],
+  ["a local host parameter on a local URL stays local", { url: `${local}?host=127.0.0.1` }, false],
 ];
 
 const refused: [string, TlsInput, string][] = [
@@ -86,6 +134,11 @@ const refused: [string, TlsInput, string][] = [
     "DATABASE_URL asks for sslmode=disable",
   ],
   ["a URL that does not parse", { url: "not a url at all" }, "DATABASE_URL is not a valid URL"],
+  [
+    "sslmode=disable on a localhost URL whose host parameter is remote",
+    { url: `${local}?host=db.example.test&sslmode=disable` },
+    "DATABASE_URL asks for sslmode=disable",
+  ],
 ];
 
 for (const [name, input, ssl] of allowed) {
@@ -135,6 +188,43 @@ test("an unverified remote plan always comes with a warning; verified and local 
 
     assert.ok(plan.ok && plan.warning === undefined);
   }
+});
+
+test("the hosts postgres.js would use, read as it reads them", () => {
+  const table: [url: string, pgHost: string | undefined, hosts: string[]][] = [
+    [remote, undefined, ["db.example.test"]],
+    ["postgres://a@[::1]:5432/app", undefined, ["::1"]],
+    ["postgres://a:p@one.test:5432,two.test:5433/app", undefined, ["one.test", "two.test"]],
+    [`${remote}?host=other.test`, undefined, ["other.test"]],
+    ["postgres:///app?host=/tmp&host=x.test,y.test", undefined, ["x.test", "y.test"]],
+    ["postgres:///app", undefined, ["localhost"]],
+    ["postgres:///app", "pg.test", ["pg.test"]],
+    [`${local}?hostaddr=203.0.113.7`, "pg.test", ["localhost", "203.0.113.7"]],
+  ];
+
+  for (const [url, pgHost, hosts] of table) assert.deepEqual(driverHosts(url, pgHost), hosts, url);
+});
+
+test("a production plan without a CA names DATABASE_CA_CERT for a database with its own CA", () => {
+  const plan = tlsPlan({ url: remote, production: true });
+
+  assert.ok(plan.ok && plan.warning === undefined && plan.describe.includes("DATABASE_CA_CERT"));
+});
+
+test("planFromEnv reads NODE_ENV and PGHOST", () => {
+  const read = () => "";
+  const prod = planFromEnv({ DATABASE_URL: remote, NODE_ENV: "production" }, read);
+  const dev = planFromEnv({ DATABASE_URL: remote, NODE_ENV: "development" }, read);
+
+  const viaPgHost = planFromEnv(
+    { DATABASE_URL: "postgres:///app", PGHOST: "db.example.test" },
+    read,
+  );
+
+  assert.ok(prod.ok && dev.ok && viaPgHost.ok);
+  assert.deepEqual(prod.ssl, verified);
+  assert.equal(dev.ssl, "require");
+  assert.equal(viaPgHost.ssl, "require");
 });
 
 test("the URL handed on has no TLS parameters left for postgres.js to act on", () => {

@@ -55,3 +55,44 @@ test("without PUBLIC_ORIGIN, production sends no text and development uses the r
     );
   }
 });
+
+test("in production an http PUBLIC_ORIGIN counts as unset: no text", () => {
+  assert.equal(
+    smsOrigin({
+      publicOrigin: "http://clinic.example.test",
+      production: true,
+      requestUrl: "https://clinic.example.test/api/patient/start",
+    }),
+    undefined,
+  );
+  assert.equal(
+    smsOrigin({
+      publicOrigin: "http://127.0.0.1:8787",
+      production: false,
+      requestUrl: "http://10.0.0.5:8080/api/patient/start",
+    }),
+    "http://127.0.0.1:8787",
+  );
+});
+
+test("without PUBLIC_ORIGIN, development uses the request's URL only on a loopback host", () => {
+  const table: [requestUrl: string, origin: string | undefined][] = [
+    ["http://localhost:8787/api/patient/start", "http://localhost:8787"],
+    ["http://LOCALHOST:8787/api/patient/start", "http://localhost:8787"],
+    ["http://127.0.0.1:5173/api/patient/start", "http://127.0.0.1:5173"],
+    ["http://[::1]:8787/api/patient/start", "http://[::1]:8787"],
+    // Any other host name is the caller's Host header: no text.
+    ["http://attacker.example.test/api/patient/start", undefined],
+    ["http://localhost.attacker.example.test/api/patient/start", undefined],
+    ["http://10.0.0.5:8080/api/patient/start", undefined],
+    ["http://127.0.0.2:8787/api/patient/start", undefined],
+  ];
+
+  for (const [requestUrl, origin] of table) {
+    assert.equal(
+      smsOrigin({ publicOrigin: undefined, production: false, requestUrl }),
+      origin,
+      requestUrl,
+    );
+  }
+});

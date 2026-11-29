@@ -35,21 +35,37 @@ export type LinkAsk = SmsCounts & {
   hasOrigin: boolean;
   /** `SIGNIN_LINK_ON_SCREEN` as set. */
   onScreenSwitch: string | undefined;
+  /** `NODE_ENV === "production"`: no SMS keys alone puts no link on screen there. */
+  production: boolean;
 };
 
 /** Whether a link is made, and whether it is texted. */
 export type LinkAdmission = { create: boolean; text: boolean };
 
+export type Delivery = Pick<
+  LinkAsk,
+  "smsConfigured" | "hasOrigin" | "onScreenSwitch" | "production"
+>;
+
+/**
+ * Whether a link could go anywhere at all, before any count: a text (keys and an origin) or the
+ * screen. When it can't, `/start` writes no patient row and no link.
+ */
+export function linkCanGo(delivery: Delivery): boolean {
+  return (delivery.smsConfigured && delivery.hasOrigin) || linkOnScreen(delivery);
+}
+
 /**
  * Whether `/start` makes a link and whether it texts it. No link past `maxLiveLinks`; otherwise
- * one only when it goes somewhere: by text (keys, an origin, within the cap) or on screen (no
- * keys, or the demo switch). So a held text with the switch off leaves no row behind.
+ * one only when it goes somewhere: by text (keys, an origin, within the cap) or on screen (the
+ * demo switch, or no keys outside production: `startAnswer.ts`). So a held text with the switch
+ * off leaves no row behind.
  */
 export function admitLink(ask: LinkAsk): LinkAdmission {
   if (ask.live >= maxLiveLinks) return { create: false, text: false } satisfies LinkAdmission;
 
   const text = ask.smsConfigured && ask.hasOrigin && smsAllowed(ask);
-  const shown = linkOnScreen(ask.smsConfigured, ask.onScreenSwitch);
+  const shown = linkOnScreen(ask);
 
   return { create: text || shown, text };
 }
