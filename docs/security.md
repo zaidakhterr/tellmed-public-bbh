@@ -159,6 +159,7 @@ Found by the same test and fixed after it:
 | ------------------------------------------------------------------------------------------ | ------------------------------------------------------ | --------------------------------------------------------------------------------------- |
 | One sign-in link started a session on every open (748 rows in one run)                     | A patient keeps ten sessions; one more ends the oldest | Live run: 15 opens leave 10 rows, the first cookie answers 401; no database test, [#22] |
 | A hung model call held its intake: turns, finish and booking answered `busy` while it hung | Every model call is given up after 60 s                | Live run with a 40 ms limit: the call rejects, a streamed one ends; [#24]               |
+| A slow request body held its connection for 300 s (Node's default)                         | A request has a minute to arrive, body included        | Live run: a trickled login body gets 408 after 73 s; [#26]                              |
 
 Load on one Node process, managed Postgres, 20 connections for 15 s:
 
@@ -179,8 +180,6 @@ once: 90 of 90 answered, p95 1.5 s.
 - **A process lets five turns hold the turn lock at once.** The rest wait in rounds of about
   1.2 s, so about 80 turns at the same moment would reach the 20 s wait and get `busy`. Raising
   it needs a bigger database pool.
-- **A slow request body can hold a connection for 300 s** (Node's default `requestTimeout`).
-  Slow headers get 408 after about 80 s. Cloudflare in front buffers such clients.
 - **The shared speech capacity.** The Gradium key allows two sessions at once, and one speaking
   patient uses both. The token limit bounds what one session takes, not the capacity.
 - **The emergency phrase list matches words without context**, so a patient can send their own
@@ -263,3 +262,4 @@ Run on commit `ada737c`; results are added below when it finishes.
 [#19]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/19
 [#22]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/22
 [#24]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/24
+[#26]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/26
