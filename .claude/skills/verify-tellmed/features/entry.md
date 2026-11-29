@@ -2,7 +2,7 @@
 
 A patient opens the clinic's call screen (`/c/demo`, or `/` for the demo clinic) and presses "Call
 TellMed". Signed out, the button gives way to a phone number field and then a sign-in link; with
-no SMS keys the link is shown on screen ("Open my link"). Following it signs the patient in and,
+no SMS keys the link is shown on screen ("Open my link"). Following it and pressing Continue on the sign-in page signs the patient in and,
 because they had pressed Call, goes straight on into their intake (the open one, or a new one),
 where the greeting waits with a large "Start talking" button. Signed in, Call opens the same
 intake at once.
@@ -11,7 +11,7 @@ intake at once.
 
 - `phone-check` a number without a country code is refused on screen (`#phone[aria-invalid]`).
 - `link-shown` `POST /api/patient/start` answers the link; the page shows it as `a[href^="/api/patient/link/"]`.
-- `link-sign-in` the link sets the patient cookie and lands on `/c/demo`, which goes on into the
+- `link-sign-in` the link opens the sign-in page; Continue sets the patient cookie and lands on `/c/demo`, which goes on into the
   intake (a session marker set when the link was tapped); a bare link visit stays on `/c/demo`.
 - `start-talking` the new intake shows the greeting and `[data-testid="start-talking"]`.
 - `call-again` signed in, Call (`POST /api/patient/intake`) returns the same open intake.
@@ -19,7 +19,7 @@ intake at once.
 ## How to get to it (user POV)
 
 - Open `/c/demo` (in real life, the clinic's own link) or `/`, press "Call TellMed", type the
-  number, press "Text me a link", then "Open my link".
+  number, press "Text me a link", then "Open my link", then Continue.
 
 ## Driving it with verify.ts
 
@@ -28,7 +28,7 @@ Preconditions: a ready run. The drive makes a new patient with a made-up number 
 
 - **Wrong number.** Call, fill `0151 123`, submit; `#phone[aria-invalid="true"]`. Shot
   `phone-invalid`.
-- **Call, number, link.** `startAsNewPatient(ctx)`: Call, number, the shown link, on into the
+- **Call, number, link.** `startAsNewPatient(ctx)`: Call, number, the shown link, Continue, on into the
   intake with "Start talking". Shots `entry-phone`, `entry-link`, `intake-start-talking`; the
   intake id is recorded.
 - **Greeting.** The first `[data-role="agent"]` bubble appears. Shot `intake-greeting`.
