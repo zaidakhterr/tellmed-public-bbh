@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import postgres from "postgres";
 import { env, isConfigured, lazy } from "../env.ts";
-import { caText, type TlsPlan, tlsPlan } from "./tls.ts";
+import { planFromEnv, type TlsPlan } from "./tls.ts";
 
 /**
  * ClickHouse Managed Postgres, or any Postgres: the app's data (clinics,
@@ -26,15 +26,7 @@ export function schemaName(): string {
  * host, verified once DATABASE_CA_CERT names its CA.
  */
 export function databaseTls(): TlsPlan {
-  const vars = env.postgres();
-
-  const ca = caText({ caCert: vars.DATABASE_CA_CERT, url: vars.DATABASE_URL }, (path) =>
-    readFileSync(path, "utf8"),
-  );
-
-  if (!ca.ok) return ca;
-
-  return tlsPlan({ url: vars.DATABASE_URL, ca: ca.ca, insecure: vars.DATABASE_TLS_INSECURE });
+  return planFromEnv(env.postgres(), (path) => readFileSync(path, "utf8"));
 }
 
 /**

@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { caText, pemCertificates, type TlsInput, type TlsSetting, tlsPlan } from "./tls.ts";
+import {
+  caText,
+  pemCertificates,
+  planFromEnv,
+  type TlsInput,
+  type TlsSetting,
+  tlsPlan,
+} from "./tls.ts";
 
 const remote = "postgresql://app@db.example.test:5432/app";
 const local = "postgresql://app@localhost:5432/app";
@@ -181,4 +188,23 @@ test("the CA comes from DATABASE_CA_CERT, as text or a path, else the URL's sslr
     ok: false,
     error: "DATABASE_CA_CERT holds no PEM certificate",
   });
+});
+
+test("the insecure switch works even when DATABASE_CA_CERT is broken", () => {
+  const read = () => {
+    throw new Error("ENOENT");
+  };
+
+  const broken = { DATABASE_URL: remote, DATABASE_CA_CERT: "-----BEGIN CERTIFI" };
+
+  assert.ok(!planFromEnv(broken, read).ok);
+
+  const back = planFromEnv({ ...broken, DATABASE_TLS_INSECURE: "true" }, read);
+
+  assert.ok(back.ok);
+  assert.equal(back.ssl, "require");
+  assert.deepEqual(
+    planFromEnv({ DATABASE_URL: remote, DATABASE_CA_CERT: caPem }, read),
+    tlsPlan({ url: remote, ca: caPem }),
+  );
 });

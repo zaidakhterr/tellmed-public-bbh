@@ -219,3 +219,23 @@ export function caText(
 
   return { ok: true, ca };
 }
+
+/**
+ * The plan from the env as read: the CA (`caText`), then `tlsPlan`. With
+ * DATABASE_TLS_INSECURE=true the CA is not read at all, so a broken
+ * DATABASE_CA_CERT can't block the way back.
+ */
+export function planFromEnv(
+  vars: { DATABASE_URL: string; DATABASE_CA_CERT?: string; DATABASE_TLS_INSECURE?: string },
+  read: (path: string) => string,
+): TlsPlan {
+  const insecure = vars.DATABASE_TLS_INSECURE;
+
+  if (insecureOn(insecure)) return tlsPlan({ url: vars.DATABASE_URL, insecure });
+
+  const ca = caText({ caCert: vars.DATABASE_CA_CERT, url: vars.DATABASE_URL }, read);
+
+  if (!ca.ok) return ca;
+
+  return tlsPlan({ url: vars.DATABASE_URL, ca: ca.ca, insecure });
+}
