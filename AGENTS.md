@@ -65,6 +65,15 @@ The `journey` drive of the `verify-tellmed` skill proves it in one command.
   native: `NativeSelect` and `NativeSelectOption` from `native-select.tsx`, a `<select>` shaped
   like the inputs (a pill, same height, border and focus ring; `className` sizes its wrapper).
   There is no Base UI select; every select has a visible label or an `aria-label`.
+  Every "pick one of two or three" is one segmented control, its look in
+  `@/components/Segmented.tsx`: a pill track in `bg-muted`, the chosen segment a `bg-background`
+  pill with `shadow-sm` and the foreground label, the others muted; 36 px tall (`max-md:h-11` on
+  clinic screens), no sliding, only the press scale. `Segmented` and `Segment` (`aria-pressed`
+  buttons; `stretch` for equal halves) serve views and languages (EN / DE in the patient header
+  and the clinic sidebar, Front / Back and Skeleton / Muscles on the body picture, the atlas's
+  mode); `tabs.tsx` takes the same classes, so a tab list (Report / Transcript) looks the same.
+  Filters that toggle off (doctor chips, the slot card's chips) and the calendar's day strip
+  are not segmented controls.
 - Feedback toolbar (`src/Feedback.tsx`, mounted in `main.tsx`): Agentation's toolbar for leaving
   notes on the running page (click an element, write what should change). It loads only when
   `VITE_AGENTATION_ENDPOINT` names an annotation store, and that is set in the environment of the

@@ -7,6 +7,7 @@ import {
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Icon } from "@/components/Icon.tsx";
+import { Segment, Segmented } from "@/components/Segmented.tsx";
 import { api, failure } from "../api.ts";
 import {
   BodyFigure,
@@ -740,38 +741,30 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
       data-zoom={zoom.scale.toFixed(2)}
     >
       <div className="flex items-center justify-between gap-2">
-        <div className="flex gap-1 rounded-full bg-muted p-[3px]">
+        <Segmented>
           {(["front", "back"] as const).map((each) => (
-            <Button
-              key={each}
-              size="sm"
-              variant={view === each ? "default" : "ghost"}
-              aria-pressed={view === each}
-              onClick={() => showView(each)}
-            >
+            <Segment key={each} pressed={view === each} onClick={() => showView(each)}>
               {t[each]}
               {counts[each] > 0 && (
                 <span className="ml-1 rounded-full bg-red-600 px-1.5 text-[0.7rem] text-white">
                   {counts[each]}
                 </span>
               )}
-            </Button>
+            </Segment>
           ))}
-        </div>
+        </Segmented>
         {layersByView[view].length > 1 && (
-          <div className="flex gap-1">
+          <Segmented>
             {layersByView[view].map((each) => (
-              <Button
+              <Segment
                 key={each.id}
-                size="sm"
-                variant={layer === each.id ? "outline" : "ghost"}
-                aria-pressed={layer === each.id}
+                pressed={layer === each.id}
                 onClick={() => setLayers((before) => ({ ...before, [view]: each.id }))}
               >
                 {t[each.label]}
-              </Button>
+              </Segment>
             ))}
-          </div>
+          </Segmented>
         )}
       </div>
 

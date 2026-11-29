@@ -1,5 +1,6 @@
 import DOMPurify from "dompurify";
 import { useEffect, useRef, useState } from "react";
+import { Segment, Segmented } from "@/components/Segmented.tsx";
 import { Figure } from "../Figure.tsx";
 import { AtlasCredit } from "./Credit.tsx";
 import {
@@ -337,26 +338,25 @@ export function Atlas() {
         <AtlasCredit />
       </header>
 
-      <div className="mb-3 grid grid-cols-2 rounded-full bg-muted p-1 text-sm">
+      <Segmented stretch aria-label="View" className="mb-3">
         {(
           [
             ["stack", "Layers"],
             ["single", "One at a time"],
           ] as const
         ).map(([each, label]) => (
-          <button
+          <Segment
             key={each}
-            type="button"
-            className={`rounded-full py-1.5 ${mode === each ? "bg-primary text-primary-foreground" : "text-muted-foreground"}`}
+            pressed={mode === each}
             onClick={() => {
               setFocus(null);
               setMode(each);
             }}
           >
             {label}
-          </button>
+          </Segment>
         ))}
-      </div>
+      </Segmented>
 
       <div
         ref={stageRef}

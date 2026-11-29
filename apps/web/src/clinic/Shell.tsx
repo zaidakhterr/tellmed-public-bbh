@@ -12,8 +12,7 @@ import { Icon } from "@/components/Icon.tsx";
 import { Logo, LogoMark } from "@/components/Logo.tsx";
 import { Button } from "@/components/ui/button.tsx";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet.tsx";
-import { LanguageSwitcher, useLanguage, useStrings } from "../i18n/index.ts";
-import { languageNames, languages } from "../i18n/language.ts";
+import { LanguageSwitcher, useStrings } from "../i18n/index.ts";
 import { adminStrings } from "./adminStrings.ts";
 import type { Staff } from "./Clinic.tsx";
 import { strings } from "./strings.ts";
@@ -205,34 +204,7 @@ function SidebarContent({
 
 /** The sidebar's language switch: the column's full width, two equal halves. */
 function SidebarLanguage() {
-  const { language, setLanguage } = useLanguage();
-
-  return (
-    <div
-      className="grid grid-cols-2 gap-1 rounded-full bg-sidebar-accent p-1 text-sm"
-      role="group"
-      aria-label="Language"
-      data-testid="sidebar-language"
-    >
-      {languages.map((each) => (
-        <button
-          key={each}
-          type="button"
-          lang={each}
-          title={languageNames[each]}
-          aria-pressed={language === each}
-          className={`min-h-9 rounded-full px-3 font-medium uppercase max-md:min-h-11 touch-manipulation select-none transition-transform duration-(--duration-press) ease-out active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none ${
-            language === each
-              ? "bg-sidebar-primary text-sidebar-primary-foreground"
-              : "text-sidebar-accent-foreground hover:bg-background/60"
-          }`}
-          onClick={() => setLanguage(each)}
-        >
-          {each}
-        </button>
-      ))}
-    </div>
-  );
+  return <LanguageSwitcher stretch className="max-md:h-11" testId="sidebar-language" />;
 }
 
 export function roleName(t: Record<`role_${Staff["role"]}`, string>, role: Staff["role"]): string {

@@ -1,4 +1,5 @@
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { Segment, Segmented } from "@/components/Segmented.tsx";
 import {
   type Language,
   languageNames,
@@ -56,26 +57,35 @@ export function useStrings<Keys extends string>(strings: Strings<Keys>): Record<
   return stringsFor(strings, useLanguage().language);
 }
 
-export function LanguageSwitcher() {
+/**
+ * EN / DE as the app's segmented control. `stretch` spans the column in equal halves (the
+ * clinic's sidebar); `className` and `data-testid` reach the track.
+ */
+export function LanguageSwitcher({
+  stretch = false,
+  className,
+  testId,
+}: {
+  stretch?: boolean;
+  className?: string;
+  testId?: string;
+}) {
   const { language, setLanguage } = useLanguage();
 
   return (
-    <div className="flex rounded-full bg-muted p-1 text-xs" role="group" aria-label="Language">
+    <Segmented aria-label="Language" stretch={stretch} className={className} data-testid={testId}>
       {languages.map((each) => (
-        <button
+        <Segment
           key={each}
-          type="button"
           lang={each}
           title={languageNames[each]}
-          aria-pressed={language === each}
-          className={`relative rounded-full px-3 py-1.5 font-medium uppercase transition-colors after:absolute after:-inset-y-2 after:inset-x-0 ${
-            language === each ? "bg-primary text-primary-foreground" : "text-muted-foreground"
-          }`}
+          pressed={language === each}
+          className="uppercase"
           onClick={() => setLanguage(each)}
         >
           {each}
-        </button>
+        </Segment>
       ))}
-    </div>
+    </Segmented>
   );
 }
