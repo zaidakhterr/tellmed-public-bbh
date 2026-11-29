@@ -5,6 +5,7 @@ import { brotliCompressSync, constants, gzipSync } from "node:zlib";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type Plugin } from "vite";
+import { sonnerModule, withoutInsertedStyles } from "./build/sonnerStyles.ts";
 
 /**
  * The screens with a chunk of their own (src/screens.tsx) that a page is opened at directly:
@@ -85,6 +86,34 @@ const fewChunks = [
 ];
 
 /**
+ * No `<style>` element at run time: the server's Content-Security-Policy refuses inline styles.
+ * Sonner would add one when it loads; its call is taken out here and `main.tsx` imports the same
+ * rules as `sonner/dist/styles.css` (`build/sonnerStyles.ts`). The build fails when sonner's
+ * module is never seen, so a move of the file can't bring the `<style>` back unnoticed. The dev
+ * server keeps sonner's own `<style>` (its dependencies are pre-bundled and it sends no policy);
+ * the same rules twice change nothing.
+ */
+function sonnerStylesheet(): Plugin {
+  let seen = false;
+
+  return {
+    name: "tellmed:sonner-stylesheet",
+    apply: "build",
+    transform(code, id) {
+      if (!sonnerModule.test(id)) return null;
+
+      seen = true;
+
+      return { code: withoutInsertedStyles(code), map: null };
+    },
+    buildEnd(error) {
+      if (!error && !seen)
+        throw new Error("sonner's module was not transformed; see build/sonnerStyles.ts");
+    },
+  };
+}
+
+/**
  * Writes a Brotli and a gzip copy next to every text file of the build. The server sends the
  * copy the browser accepts (`precompressed` in apps/server/src/index.ts), so the app is small on
  * the wire with or without a compressing proxy in front, at no cost per request.
@@ -129,7 +158,7 @@ export default defineConfig(({ mode }) => {
   const server = { target: `http://127.0.0.1:${env.PORT || 8787}` };
 
   return {
-    plugins: [react(), tailwindcss(), preloadByAddress(), precompressed()],
+    plugins: [react(), tailwindcss(), sonnerStylesheet(), preloadByAddress(), precompressed()],
     build: { rolldownOptions: { output: { codeSplitting: { groups: fewChunks } } } },
     resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
     server: {
