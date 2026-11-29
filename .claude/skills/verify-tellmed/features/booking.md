@@ -22,6 +22,8 @@ Preconditions:
 
 - A ready run, and the open intake (`ctx.run.openIntakeId`, Sara Yilmaz) has no appointment yet.
 
+- **Stage.** Booking needs the stage `offered`; the drive skips the conversation, so it sets the
+  intake's `specialty_id` to the clinic's `general` specialty, as the offer does.
 - **Sign in.** `ctx.signInPatient("Sara Yilmaz")`.
 - **Offer.** `ctx.go("/dev/slots?intake=<openIntakeId>")`; the card `[data-intake="<id>"]` shows
   enabled slot buttons. The API's offer is recorded. Shot `slots`.

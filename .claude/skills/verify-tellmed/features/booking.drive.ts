@@ -17,6 +17,16 @@ export default async function booking(ctx: DriveContext) {
     "the open intake has no appointment yet (booking runs once per launch)",
   );
 
+  // Times are booked only once the conversation offered them (stage `offered`); this drive
+  // skips the conversation, so it sets that stage the way the offer does: general practice.
+  await ctx.query(
+    `update intakes set specialty_id = (
+       select s.id from specialties s join intakes i on i.clinic_id = s.clinic_id
+       where i.id = $1 and s.key = 'general'
+     ) where id = $1 and specialty_id is null`,
+    intakeId,
+  );
+
   await ctx.step("patient signs in with the link", async () => {
     await ctx.signInPatient("Sara Yilmaz");
   });
