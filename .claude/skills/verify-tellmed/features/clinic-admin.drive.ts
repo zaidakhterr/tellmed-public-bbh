@@ -448,6 +448,39 @@ export default async function clinicAdmin(ctx: DriveContext) {
         other?.id,
       );
 
+      // Adding an account with the other clinic's email looks like a success and creates
+      // nothing: the admin can't tell which addresses another clinic uses.
+      const otherEmail = `staff-r11-${tag}@other.tellmed.example`;
+      const added = await ctx.api("/api/clinic/members", "POST", {
+        name: "Probe",
+        email: otherEmail.toUpperCase(),
+        role: "reception",
+      });
+      const holders = await ctx.query<{ clinicId: string }>(
+        `select clinic_id::text as "clinicId" from staff where email = $1`,
+        otherEmail,
+      );
+      const listAfter = await ctx.api("/api/clinic/members");
+
+      ctx.record("otherEmail", { status: added.status, body: added.body, holders });
+      ctx.expect(added.status === 201, `another clinic's email answers 201, got ${added.status}`);
+      ctx.expect(
+        /^[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}-[a-hjkmnp-z2-9]{4}$/.test(added.body?.password),
+        "with a first password, as a new account",
+      );
+      ctx.expect(
+        added.body?.member?.email === otherEmail && added.body?.member?.role === "reception",
+        "and the member as sent",
+      );
+      ctx.expect(
+        holders.length === 1 && holders[0]?.clinicId === clinic?.id,
+        "nothing was created: the email is still only the other clinic's",
+      );
+      ctx.expect(
+        listAfter.body?.members?.length === list.body?.members?.length,
+        "the clinic's list is unchanged",
+      );
+
       ctx.record("otherClinic", { change: change.status, remove: remove.status, still });
       ctx.expect(change.status === 404 && remove.status === 404, "404 for another clinic's id");
       ctx.expect(still?.role === "reception", "the other clinic's row is unchanged");

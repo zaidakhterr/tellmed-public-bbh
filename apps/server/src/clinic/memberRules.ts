@@ -116,6 +116,21 @@ export function nextMember(
   }
 }
 
+/**
+ * What adding an account with this email does, given the clinic that already has an account with
+ * it (null when none does). Emails are unique over every clinic, because sign-in is by email
+ * alone. A taken email in the admin's own clinic is refused (`email_taken`, the admin can see
+ * that account anyway); one in another clinic is answered as if the account were made
+ * (`pretend`): nothing is created, and the admin learns nothing about the other clinic.
+ */
+export type EmailOutcome = "create" | "email_taken" | "pretend";
+
+export function emailOutcome(clinicId: string, holderClinicId: string | null): EmailOutcome {
+  if (holderClinicId === null) return "create";
+
+  return holderClinicId === clinicId ? "email_taken" : "pretend";
+}
+
 /** Emails are stored trimmed and lower-cased, as the login looks them up. */
 export function normaliseEmail(email: string): string {
   return email.trim().toLowerCase();
