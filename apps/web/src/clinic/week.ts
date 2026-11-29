@@ -22,6 +22,20 @@ export function mondayOf(day: string): string {
   return addDays(day, 1 - weekdayOf(day));
 }
 
+/** Whether `day` is a real calendar date as `YYYY-MM-DD` (no 31 February, no month 13). */
+export function isDay(day: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+
+  const date = new Date(`${day}T00:00:00Z`);
+
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day;
+}
+
+/** The Monday of the week `?week=` asks for; anything that is not a real date is this week. */
+export function askedMonday(asked: string | null, today: string): string {
+  return asked !== null && isDay(asked) ? mondayOf(asked) : mondayOf(today);
+}
+
 export function weekDays(monday: string): string[] {
   return Array.from({ length: 7 }, (_, index) => addDays(monday, index));
 }

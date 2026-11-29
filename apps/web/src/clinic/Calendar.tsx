@@ -14,6 +14,7 @@ import { usePoll } from "./usePoll.ts";
 import { useWide } from "./useWide.ts";
 import {
   addDays,
+  askedMonday,
   type DayHours,
   lanes,
   minutesOf,
@@ -102,8 +103,7 @@ export function Calendar({
   const { timezone, doctors } = practice;
   const today = zoned(new Date().toISOString(), timezone).day;
   const [params, setParams] = useSearchParams();
-  const asked = params.get("week");
-  const monday = asked && /^\d{4}-\d{2}-\d{2}$/.test(asked) ? mondayOf(asked) : mondayOf(today);
+  const monday = askedMonday(params.get("week"), today);
   const days = weekDays(monday);
   const [picked, setPicked] = useState<string | undefined>();
   const selected = picked && days.includes(picked) ? picked : days.includes(today) ? today : monday;

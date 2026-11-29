@@ -1,6 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addDays, lanes, mondayOf, visibleSpan, weekDays, weekdayOf, zoned } from "./week.ts";
+import {
+  addDays,
+  askedMonday,
+  isDay,
+  lanes,
+  mondayOf,
+  visibleSpan,
+  weekDays,
+  weekdayOf,
+  zoned,
+} from "./week.ts";
 
 test("weeks start on Monday, across months and years", () => {
   assert.equal(mondayOf("2026-11-28"), "2026-11-23");
@@ -71,4 +81,26 @@ test("a lane freed in a group is used again", () => {
       ["c", 0, 2],
     ],
   );
+});
+
+test("a ?week= that is not a real date falls back to this week", () => {
+  const today = "2026-11-29";
+
+  assert.equal(askedMonday("2026-12-02", today), "2026-11-30");
+  assert.equal(askedMonday(null, today), "2026-11-23");
+
+  for (const bad of [
+    "",
+    "2026-13-45",
+    "2026-02-31",
+    "2026-00-10",
+    "2026-1-5",
+    "x",
+    "2026-11-29T00",
+  ]) {
+    assert.equal(askedMonday(bad, today), "2026-11-23", bad);
+  }
+
+  assert.equal(isDay("2028-02-29"), true);
+  assert.equal(isDay("2027-02-29"), false);
 });
