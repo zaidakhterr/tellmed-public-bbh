@@ -1,5 +1,6 @@
 import { partnerStatus } from "@tellmed/partners";
 import { Hono } from "hono";
+import { bodyLimit } from "hono/body-limit";
 import { logger } from "hono/logger";
 import { inlineScriptHashes } from "./csp.ts";
 import { errorAnswer } from "./errorAnswer.ts";
@@ -20,6 +21,11 @@ const sent = Object.entries(
   securityHeaders(process.env.NODE_ENV === "production", inlineScriptHashes(builtIndexHtml())),
 );
 
+/** The largest request body the API reads. */
+export const maxBodyBytes = 1024 * 1024;
+
+const tooLarge = { error: "request too large", code: "too_large" } as const;
+
 /**
  * One chained expression, so `AppType` carries every path and payload to the
  * web client (see apps/web/src/api.ts). Each area adds its routes to its own
@@ -38,6 +44,9 @@ export const app = new Hono()
   // address (guard/rateLimit.ts, by method and path). Both before any route, so a refusal costs
   // no database call.
   .use("/api/*", crossSiteGuard)
+  // The largest real body is a full set of body marks, about 400 KB; a bigger one is refused
+  // before it is read whole.
+  .use("/api/*", bodyLimit({ maxSize: maxBodyBytes, onError: (c) => c.json(tooLarge, 413) }))
   .use("/api/*", addressLimits)
   .get("/api/health", (c) => c.json({ ok: true, partners: partnerStatus() }))
   .route("/api/patient", patient)
