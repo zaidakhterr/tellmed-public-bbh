@@ -16,8 +16,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import {
@@ -35,13 +34,14 @@ import {
   startedAt,
 } from "./diagram/atlas.ts";
 import {
-  diagramFolder,
   diagramVersion,
   type Frame,
   layerEntry,
   type Prompt,
   repoRoot,
+  versionFolder,
 } from "./diagram/lib.ts";
+import { readInside, writeInside } from "./diagram/paths.ts";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -58,7 +58,10 @@ if (!atlas) throw new Error("usage: pnpm diagram:import <atlas folder> [--versio
 if (values.version === "v1") throw new Error("v1 is F13's own drawings; import into a new version");
 
 const tolerance = Number(values.tolerance);
-const folder = diagramFolder(values.version);
+
+// The version is checked (v and a number) and its folder must stay in f13-diagram/.
+const folder = await versionFolder(values.version);
+const atlasFolder = resolve(atlas);
 const frameBox = { left: -101.2, right: 101.2, top: 0, bottom: 481.2 };
 const frameViewBox = [frameBox.left, frameBox.top, frameBox.right - frameBox.left, frameBox.bottom];
 
@@ -84,7 +87,7 @@ const manifestSchema = z.object({
   ),
 });
 
-const manifestText = await readFile(join(atlas, "manifest.json"), "utf8");
+const manifestText = await readInside(atlasFolder, "manifest.json");
 const manifest = manifestSchema.parse(JSON.parse(manifestText));
 
 if (manifest.frame.join(" ") !== frameViewBox.join(" ")) {
@@ -229,7 +232,8 @@ function mainLoop(outline: Segment[]) {
 const read = new Map<string, AtlasLayerFile>();
 
 for (const entry of planned) {
-  read.set(entry.id, readAtlasSvg(await readFile(join(atlas, entry.file), "utf8"), "regions"));
+  // A file the atlas manifest names must be in the atlas folder (symlinks resolved).
+  read.set(entry.id, readAtlasSvg(await readInside(atlasFolder, entry.file), "regions"));
 }
 
 const frontOutline = read.get("body-front")?.outline;
@@ -259,11 +263,7 @@ const outlines = {
 const frame: Frame = { ...frameBox, start };
 const snapshot = createHash("sha256").update(manifestText).digest("hex");
 
-await mkdir(join(folder, "svg"), { recursive: true });
-
-await mkdir(join(folder, "prompts"), { recursive: true });
-
-await writeFile(join(folder, "frame.json"), `${JSON.stringify(frame, null, 2)}\n`);
+await writeInside(folder, "frame.json", `${JSON.stringify(frame, null, 2)}\n`);
 
 const report = [];
 
@@ -363,9 +363,10 @@ for (const entry of planned) {
 
   const { regions: _regions, ...saved } = prompt;
 
-  await writeFile(join(folder, "svg", `${entry.id}.svg`), svg);
-  await writeFile(
-    join(folder, "prompts", `${entry.id}.json`),
+  await writeInside(folder, join("svg", `${entry.id}.svg`), svg);
+  await writeInside(
+    folder,
+    join("prompts", `${entry.id}.json`),
     `${JSON.stringify(saved, null, 2)}\n`,
   );
 
@@ -391,8 +392,9 @@ for (const entry of planned) {
   );
 }
 
-await writeFile(
-  join(folder, "import.json"),
+await writeInside(
+  folder,
+  "import.json",
   `${JSON.stringify(
     {
       format: manifest.format,
