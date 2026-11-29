@@ -13,6 +13,7 @@ import {
   saveClinicSettings,
 } from "../clinic/settings.ts";
 import { staffByEmail } from "../db/sessions.ts";
+import { loginFailures } from "../guard/limits.ts";
 import { retryStuckReport } from "../intake/report.ts";
 import { reportPhase } from "../intake/reportJob.ts";
 import {
@@ -53,9 +54,16 @@ const week = z.object({
 export const clinic = new Hono()
   .post("/login", zValidator("json", login), async (c) => {
     const { email, password } = c.req.valid("json");
+    // Failed attempts per address and email (guard/limits.ts); the address limit is in app.ts.
+    const guessing = loginFailures.check(c, email);
+
+    if (guessing) return guessing;
+
     const found = await staffByEmail(email);
 
     if (!found || !(await verifyPassword(password, found.passwordHash))) {
+      loginFailures.fail(c, email);
+
       return c.json({ error: "wrong email or password" }, 401);
     }
 
