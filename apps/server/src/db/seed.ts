@@ -4,6 +4,10 @@
  * while opening hours, staff roles, pins, the completed intakes (facts, report, summary, turns)
  * and the seeded appointments are refreshed (the appointments move to days around the day it
  * runs). A seeded appointment whose slot someone else has booked since is left where it was.
+ * On top of the original fifteen, the calendar of a working practice (`seedPlan.ts`, the cases
+ * in `seedCases.ts`): from five working days before the run to ten after, 18 to 26 a weekday,
+ * thinning out in the second week, about half of the upcoming ones and all past ones with a
+ * finished intake. A re-run deletes and writes those again around every other booking.
  * A database seeded before 29 Nov 2026 held a German demo; a re-run brings it to the English one
  * (`seedRules.ts`): the clinic's name and the reception account's name move only while they are
  * exactly what the earlier seed wrote, and the language moves from `de` on that upgrade only.
@@ -11,6 +15,25 @@
  */
 import { closeSql, schemaName, type TransactionSql, withSql } from "@tellmed/partners/postgres";
 import { createPatientLink, hashPassword } from "../session.ts";
+import {
+  type Case,
+  caseIntake,
+  casePins,
+  cases,
+  casesFor,
+  type SeedIntake,
+  type SeedPatient,
+  type SpecialtyKey,
+} from "./seedCases.ts";
+import {
+  assignPatients,
+  hasIntake,
+  type PlanDoctor,
+  planAppointments,
+  planDays,
+  seedPools,
+  type Taken,
+} from "./seedPlan.ts";
 import {
   clinicOnReseed,
   clinicSeed,
@@ -52,7 +75,7 @@ const demirId = seedId(3, 3);
 const winterId = seedId(3, 4);
 
 /** Id, name, the account's email, specialty, hours. */
-const doctorRows: [string, string, string, string, Hours[]][] = [
+const doctorRows: [string, string, string, SpecialtyKey, Hours[]][] = [
   // Works every day, so the weekend demo has free slots.
   [everyDayDoctorId, "Dr. Miriam Brandt", "brandt@demo.tellmed.example", "general", everyDay],
   [kellerId, "Dr. Jonas Keller", "keller@demo.tellmed.example", "general", weekdays],
@@ -662,11 +685,302 @@ async function placeAppointment(
   }
 }
 
+/** Numbers in id groups 5 (intake) and 9 (appointment) from here on are the generated calendar's. */
+const generatedFrom = 100_000;
+const generatedTo = 10_000_000;
+
+/** The original appointment 12 (Hannah Becker, two days ago) had no intake; the past has one. */
+const pastWithoutIntake = {
+  appointment: seedId(9, 12),
+  intake: seedId(5, 15),
+  case: "runner-knee",
+};
+
+type IntakeRow = {
+  id: string;
+  patient_id: string;
+  specialty_id: string;
+  facts: SeedIntake["facts"];
+  report: SeedIntake["report"];
+  summary: string;
+  starts_at: string;
+};
+
+type TurnRow = { intake_id: string; role: string; text: string; place: number };
+
+type PinRow = {
+  id: string;
+  intake_id: string;
+  view: string;
+  x: number;
+  y: number;
+  part_id: string;
+  layer: string;
+  note: string;
+};
+
+/** The generated patients: written in one statement, then checked to be there. */
+async function seedPoolPatients(sql: TransactionSql, all: readonly SeedPatient[]): Promise<void> {
+  const rows = all.map((p) => ({
+    id: seedId(4, p.n),
+    phone: p.phone,
+    name: p.name,
+    born: p.born,
+    height_cm: p.heightCm,
+    weight_kg: p.weightKg,
+  }));
+
+  const clash = await sql<{ phone: string }[]>`
+    select phone from patients
+    where clinic_id = ${clinicId} and phone = any(${rows.map((r) => r.phone)})
+      and id <> all(${rows.map((r) => r.id)}::uuid[])
+  `;
+
+  if (clash.length > 0) {
+    throw new Error(
+      `seed: ${clash.length} seeded phone numbers belong to other patients; nothing written`,
+    );
+  }
+
+  await sql`
+    insert into patients (id, clinic_id, phone, name, date_of_birth, height_cm, weight_kg, language)
+    select r.id, ${clinicId}, r.phone, r.name, r.born, r.height_cm, r.weight_kg, 'en'
+    from jsonb_to_recordset(${sql.json(rows)}::jsonb)
+      as r(id uuid, phone text, name text, born date, height_cm int, weight_kg numeric)
+    on conflict (id) do update set name = excluded.name, date_of_birth = excluded.date_of_birth,
+      height_cm = excluded.height_cm, weight_kg = excluded.weight_kg
+    where patients.clinic_id = excluded.clinic_id
+  `;
+}
+
+/** Each seeded doctor's taken stretches in the plan's days, the generated rows left out. */
+async function takenSlots(sql: TransactionSql, first: string, last: string): Promise<Taken[]> {
+  return await sql<Taken[]>`
+    select doctor_id::text as "doctorId",
+           to_char(starts_at at time zone 'Europe/Berlin', 'YYYY-MM-DD') as day,
+           (extract(hour from starts_at at time zone 'Europe/Berlin') * 60
+             + extract(minute from starts_at at time zone 'Europe/Berlin'))::int as "from",
+           (extract(epoch from ends_at - starts_at) / 60)::int
+             + (extract(hour from starts_at at time zone 'Europe/Berlin') * 60
+             + extract(minute from starts_at at time zone 'Europe/Berlin'))::int as "to"
+    from appointments
+    where doctor_id = any(${doctors.map((d) => d.id)}::uuid[])
+      and starts_at >= (${first}::date at time zone 'Europe/Berlin')
+      and starts_at < ((${last}::date + 1) at time zone 'Europe/Berlin')
+      and not (id >= ${seedId(9, generatedFrom)}::uuid and id < ${seedId(9, generatedTo)}::uuid)
+  `;
+}
+
+function caseByKey(key: string): Case {
+  // SAFETY: the keys named here are in the table (seedPlan.test.ts checks every case).
+  return cases.find((c) => c.key === key) as Case;
+}
+
+/**
+ * The working practice's calendar on top of the original rows: the generated appointments are
+ * deleted and written again (around every other booking, the original fifteen included), with
+ * their intakes, turns and pins; a generated intake no appointment uses any more goes.
+ */
+async function seedCalendar(sql: TransactionSql, today: string): Promise<number> {
+  const pools = seedPools();
+  const all = [...pools.general, ...pools.orthopaedics, ...pools.cardiology];
+
+  await seedPoolPatients(sql, all);
+
+  await sql`
+    delete from appointments
+    where clinic_id = ${clinicId}
+      and id >= ${seedId(9, generatedFrom)}::uuid and id < ${seedId(9, generatedTo)}::uuid
+  `;
+
+  const days = planDays(today);
+
+  const planDoctors: PlanDoctor[] = doctors.map((d) => ({
+    id: d.id,
+    specialty: d.specialty,
+    hours: d.hours,
+  }));
+
+  const taken = await takenSlots(sql, days[0]?.day ?? today, days.at(-1)?.day ?? today);
+  const planned = planAppointments(today, planDoctors, taken);
+  const visits = assignPatients(planned, planDoctors, pools);
+  const specialtyId = new Map(specialties.map((s) => [s.key, s.id]));
+
+  const intakes: IntakeRow[] = [];
+  const turns: TurnRow[] = [];
+  const pins: PinRow[] = [];
+
+  const appointments: {
+    id: string;
+    intake_id: string | null;
+    patient_id: string;
+    doctor_id: string;
+    day: string;
+    minutes: number;
+  }[] = [];
+
+  const addIntake = (
+    id: string,
+    n: number,
+    c: Case,
+    patient: SeedPatient,
+    visit: number,
+    startsAt: string,
+  ) => {
+    const intake = caseIntake(c, patient, {
+      variant: n,
+      firstVisit: visit === 0,
+      clinicName: clinicSeed.name,
+    });
+
+    intakes.push({
+      id,
+      patient_id: seedId(4, patient.n),
+      specialty_id: specialtyId.get(c.specialty) ?? generalId,
+      facts: intake.facts,
+      report: intake.report,
+      summary: intake.summary,
+      starts_at: startsAt,
+    });
+
+    for (const [index, text] of intake.turns.entries()) {
+      turns.push({
+        intake_id: id,
+        role: index % 2 === 0 ? "agent" : "patient",
+        text,
+        place: turns.length,
+      });
+    }
+
+    for (const [index, pin] of casePins(c).entries()) {
+      pins.push({
+        id: seedId(6, n * 10 + index),
+        intake_id: id,
+        view: pin.view,
+        x: pin.x,
+        y: pin.y,
+        part_id: pin.part,
+        layer: pin.layer,
+        note: pin.note,
+      });
+    }
+  };
+
+  for (const a of planned) {
+    const v = visits.get(a.n);
+
+    if (!v) continue;
+
+    // A returning patient comes with another complaint.
+    const options = casesFor(v.specialty, v.patient.band);
+    const c = options[(v.patient.n * 7 + v.visit * 3) % options.length] ?? caseByKey("cold");
+    const withIntake = hasIntake(a, today);
+    const intakeId = withIntake ? seedId(5, a.n) : null;
+
+    if (intakeId) addIntake(intakeId, a.n, c, v.patient, v.visit, a.day);
+
+    appointments.push({
+      id: seedId(9, a.n),
+      intake_id: intakeId,
+      patient_id: seedId(4, v.patient.n),
+      doctor_id: a.doctorId,
+      day: a.day,
+      minutes: a.minutes,
+    });
+  }
+
+  // The original appointment in the past without an intake gets one (Hannah Becker's knee).
+  const hannah = calendarPatients.find((p) => p.id === seedId(4, 12));
+
+  if (hannah) {
+    const patient: SeedPatient = {
+      n: 12,
+      name: hannah.name,
+      phone: hannah.phone,
+      born: hannah.born,
+      band: "adult",
+      heightCm: null,
+      weightKg: null,
+    };
+
+    addIntake(pastWithoutIntake.intake, 15, caseByKey(pastWithoutIntake.case), patient, 1, today);
+  }
+
+  const intakeIds = intakes.map((i) => i.id);
+
+  // Completed some days before the appointment, never in the future.
+  await sql`
+    insert into intakes (id, clinic_id, patient_id, status, language, facts, report, summary,
+                         specialty_id, completed_at)
+    select r.id, ${clinicId}, r.patient_id, 'completed', 'en', r.facts, r.report, r.summary,
+           r.specialty_id, least(now(), (r.starts_at::date - 3) at time zone 'Europe/Berlin' + interval '18 hours')
+    from jsonb_to_recordset(${sql.json(intakes)}::jsonb)
+      as r(id uuid, patient_id uuid, specialty_id uuid, facts jsonb, report jsonb, summary text,
+           starts_at text)
+    on conflict (id) do update set patient_id = excluded.patient_id, status = excluded.status,
+      language = excluded.language, facts = excluded.facts, report = excluded.report,
+      summary = excluded.summary, specialty_id = excluded.specialty_id,
+      completed_at = excluded.completed_at
+    where intakes.clinic_id = excluded.clinic_id
+  `;
+
+  await sql`delete from intake_turns where intake_id = any(${intakeIds}::uuid[])`;
+  await sql`
+    insert into intake_turns (intake_id, role, text)
+    select r.intake_id, r.role, r.text
+    from jsonb_to_recordset(${sql.json(turns)}::jsonb)
+      as r(intake_id uuid, role text, text text, place int)
+    order by r.place
+  `;
+
+  await sql`delete from intake_pins where intake_id = any(${intakeIds}::uuid[])`;
+  await sql`
+    insert into intake_pins (id, intake_id, view, x, y, part_id, layer, note)
+    select r.id, r.intake_id, r.view, r.x, r.y, r.part_id, r.layer, r.note
+    from jsonb_to_recordset(${sql.json(pins)}::jsonb)
+      as r(id uuid, intake_id uuid, view text, x float8, y float8, part_id text, layer text, note text)
+  `;
+
+  await sql`
+    insert into appointments (id, clinic_id, intake_id, patient_id, doctor_id, starts_at, ends_at)
+    select r.id, ${clinicId}, r.intake_id, r.patient_id, r.doctor_id,
+           (r.day + make_interval(mins => r.minutes)) at time zone 'Europe/Berlin',
+           (r.day + make_interval(mins => r.minutes + ${appointmentMinutes})) at time zone 'Europe/Berlin'
+    from jsonb_to_recordset(${sql.json(appointments)}::jsonb)
+      as r(id uuid, intake_id uuid, patient_id uuid, doctor_id uuid, day date, minutes int)
+  `;
+
+  await sql`
+    update appointments set intake_id = ${pastWithoutIntake.intake}
+    where id = ${pastWithoutIntake.appointment} and intake_id is null
+      and exists (select 1 from intakes where id = ${pastWithoutIntake.intake})
+  `;
+
+  // A generated intake that no appointment uses any more (its slot was taken meanwhile).
+  await sql`
+    delete from intakes i
+    where i.clinic_id = ${clinicId}
+      and i.id >= ${seedId(5, generatedFrom)}::uuid and i.id < ${seedId(5, generatedTo)}::uuid
+      and i.id <> all(${intakeIds}::uuid[])
+      and not exists (select 1 from appointments a where a.intake_id = i.id)
+  `;
+
+  return appointments.length;
+}
+
 if (import.meta.main) {
   await withSql((sql) =>
     sql.begin(async (tx) => {
       await seedClinic(tx, await holdsGermanSeed(tx));
       await seedPatients(tx);
+
+      const [today] = await tx<{ day: string }[]>`
+        select to_char(now() at time zone 'Europe/Berlin', 'YYYY-MM-DD') as day
+      `;
+
+      const count = await seedCalendar(tx, today?.day ?? "");
+
+      console.log(`calendar: ${count} generated appointments around ${today?.day}`);
     }),
   );
 
