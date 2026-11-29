@@ -1,17 +1,23 @@
 import { useEffect, useRef, useState } from "react";
+import { isRefusal, nextPolled, type Polled, type Refusal } from "./poll.ts";
+import { useSessionLost } from "./sessionLost.ts";
 
 const refreshMs = 5000;
 
 /**
  * Loads now, then again every 5 s while the page is visible and at once when it becomes visible
- * again, so new bookings and finished reports show up without a reload. A failed refresh keeps
- * what is on screen; `failed` shows only when nothing loaded yet. A new `key` starts over.
+ * again, so new bookings and finished reports show up without a reload. A failed refresh
+ * (network, server error) keeps what is on screen; `failed` shows only when nothing loaded yet.
+ * An answer that refuses the account drops the data at once (`poll.ts`): 401 sends the portal to
+ * the sign-in form, 403 and 404 show `failed`. A new `key` starts over. The loader turns a status
+ * into its refusal with `refusalOf`.
  */
 export function usePoll<T>(
-  load: () => Promise<T | "failed">,
+  load: () => Promise<T | Refusal>,
   key: string,
 ): T | "failed" | undefined {
-  const [value, setValue] = useState<{ key: string; data: T | "failed" } | undefined>();
+  const [value, setValue] = useState<Polled<T> | undefined>();
+  const lost = useSessionLost();
   // The latest loader, so a new function on each render doesn't restart the polling.
   const loader = useRef(load);
 
@@ -21,20 +27,15 @@ export function usePoll<T>(
     let live = true;
 
     async function refresh() {
-      try {
-        const next = await loader.current();
+      let next: T | Refusal;
 
-        if (live) {
-          setValue((previous) =>
-            next === "failed" && previous?.key === key && previous.data !== "failed"
-              ? previous
-              : { key, data: next },
-          );
-        }
+      try {
+        next = await loader.current();
       } catch {
-        if (live)
-          setValue((previous) => (previous?.key === key ? previous : { key, data: "failed" }));
+        next = "failed";
       }
+
+      if (live) setValue((previous) => nextPolled(previous, key, next));
     }
 
     function onVisible() {
@@ -56,5 +57,15 @@ export function usePoll<T>(
     };
   }, [key]);
 
-  return value?.key === key ? value.data : undefined;
+  const signedOut = value?.key === key && value.data === "signed-out";
+
+  useEffect(() => {
+    if (signedOut) lost();
+  }, [signedOut, lost]);
+
+  if (value?.key !== key) return undefined;
+
+  if (!isRefusal(value.data)) return value.data;
+
+  return value.data === "signed-out" ? undefined : "failed";
 }

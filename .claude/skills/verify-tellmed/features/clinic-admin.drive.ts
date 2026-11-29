@@ -498,6 +498,28 @@ export default async function clinicAdmin(ctx: DriveContext) {
           memberId,
         );
 
+        // The member's calendar stays open in a second browser while the admin removes it.
+        const watcher = await ctx.context.browser()?.newContext({
+          viewport: { width: 1280, height: 900 },
+        });
+
+        if (!watcher) throw new Error("no second browser context");
+
+        await watcher.addCookies([{ name: "tm_staff", value: memberCookie ?? "", url: ctx.web }]);
+
+        const memberPage = await watcher.newPage();
+
+        await memberPage.goto(`${ctx.web}/clinic`);
+        await memberPage.locator("[data-appointment]").first().waitFor({ timeout: 15_000 });
+
+        const title =
+          (await memberPage.locator("[data-appointment]").first().getAttribute("title")) ?? "";
+        // "09:20 Anna Weber, Dr. Brandt": the patient's name.
+        const patientName = title.slice(title.indexOf(" ") + 1, title.lastIndexOf(","));
+        const blocksBefore = await memberPage.locator("[data-appointment]").count();
+
+        ctx.expect(patientName.length > 0, "the member's calendar shows a patient's name");
+
         await row(memberId ?? "")
           .getByTestId("remove-member")
           .click();
@@ -529,6 +551,24 @@ export default async function clinicAdmin(ctx: DriveContext) {
         ctx.expect(rows.length === 0, "the staff row is gone");
         ctx.expect(sessions[0]?.n === 0, "its sessions are gone");
         ctx.expect(oldSession.status === 401, "the member's cookie answers 401 now");
+
+        // Within one poll (5 s) the open calendar drops every patient and shows the sign-in form.
+        const removedAt = Date.now();
+
+        try {
+          await memberPage.locator("#clinic-email").waitFor({ timeout: 8_000 });
+
+          const dropped = Date.now() - removedAt;
+          const blocksAfter = await memberPage.locator("[data-appointment]").count();
+          const text = await memberPage.locator("body").innerText();
+
+          ctx.record("revokedCalendar", { blocksBefore, blocksAfter, dropped, patientName });
+          ctx.expect(blocksAfter === 0, "no appointment block is left on the member's page");
+          ctx.expect(!text.includes(patientName), "the patient's name is gone from the page");
+          await memberPage.screenshot({ path: `${ctx.dir}/revoked-calendar.png` });
+        } finally {
+          await watcher.close();
+        }
         memberId = undefined;
         await ctx.shot("member-removed");
       },

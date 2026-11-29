@@ -11,7 +11,9 @@ import { api } from "../api.ts";
 import { useLanguage, useStrings } from "../i18n/index.ts";
 import { BodyPins } from "../patient/BodyPins.tsx";
 import { IntakeBadge } from "./IntakeBadge.tsx";
+import { refusalOf } from "./poll.ts";
 import { ScrollBox, useScrollEdges } from "./ScrollBox.tsx";
+import { useSessionLost } from "./sessionLost.ts";
 import { strings } from "./strings.ts";
 import { longDay, timeOfDay } from "./time.ts";
 
@@ -55,6 +57,7 @@ export function AppointmentView() {
   const { language } = useLanguage();
   const [detail, setDetail] = useState<Detail | "failed" | "missing" | undefined>();
   const [round, setRound] = useState(0);
+  const lost = useSessionLost();
 
   // The report is written a few seconds after booking: ask again until it is there.
   const waiting =
@@ -80,9 +83,18 @@ export function AppointmentView() {
       async (response) => {
         if (!live) return;
 
-        if (response.status === 200) setDetail(await response.json());
-        // Another clinic's, or another doctor's for a doctor's account (the server answers 404).
-        else setDetail(response.status === 404 ? "missing" : "failed");
+        if (response.status === 200) {
+          setDetail(await response.json());
+
+          return;
+        }
+
+        // Any refusal drops what was shown. Another clinic's, or another doctor's for a doctor's
+        // account, is a 404: not found. Signed out (the account was removed): the sign-in form.
+        const refusal = refusalOf(response.status);
+
+        if (refusal === "signed-out") lost();
+        setDetail(refusal === "missing" ? "missing" : "failed");
       },
       () => live && setDetail("failed"),
     );
@@ -90,7 +102,7 @@ export function AppointmentView() {
     return () => {
       live = false;
     };
-  }, [id, round]);
+  }, [id, round, lost]);
 
   // Opened from the calendar or the list (their links say so): Back returns there, to the same
   // week or the same list. Opened by its address: Back is the calendar.
