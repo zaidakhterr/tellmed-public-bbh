@@ -355,7 +355,22 @@ export async function pinKneeAndDone(ctx: DriveContext, intakeId: string) {
   const [across, down] = focus && focus !== "none" ? [0.5, 0.5] : [0.45, 0.7];
 
   ctx.record("bodyFocus", focus);
-  await page.touchscreen.tap(box.x + box.width * across, box.y + box.height * down);
+
+  // A tap off the body drops no pin, and the centre of a picture zoomed on both knees is the gap
+  // between the legs: aim at the kneecap itself when it is in view.
+  const knee = await sheet.locator('[data-part="right-patella"]').first().boundingBox();
+  const kneeX = knee ? knee.x + knee.width / 2 : -1;
+  const kneeY = knee ? knee.y + knee.height / 2 : -1;
+
+  const kneeInView =
+    kneeX > box.x && kneeX < box.x + box.width && kneeY > box.y && kneeY < box.y + box.height;
+
+  ctx.record("tapTarget", kneeInView ? "right-patella" : "proportional");
+
+  await page.touchscreen.tap(
+    kneeInView ? kneeX : box.x + box.width * across,
+    kneeInView ? kneeY : box.y + box.height * down,
+  );
   await page
     .locator(`section[data-intake="${intakeId}"][data-pin-count="1"][data-pins-state="saved"]`)
     .waitFor({ timeout: 10_000 });
