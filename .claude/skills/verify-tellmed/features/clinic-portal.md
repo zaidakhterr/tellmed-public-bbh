@@ -18,6 +18,7 @@ on a phone) is the upcoming list by day.
 - `portal-sidebar` the sidebar's blocks (clinic name, navigation, language switch `[data-testid="sidebar-language"]`, account card) share one left and one right edge; EN and DE are equal halves.
 - `portal-report` one appointment: H2 with the patient's name, the "Where it hurts" region, the report.
 - `portal-transcript` the Transcript tab shows the turns, in the language they were spoken in, under one line naming it (`[data-testid="transcript-language"]`): "As spoken, in English." for the seeded one, "As spoken, in German." for a German intake the drive makes itself.
+- `portal-transcript-scroll` a long transcript scrolls inside its box (`[data-testid="transcript-scroll"]`, a region "Conversation", a Tab stop, `data-more-above`/`data-more-below` fade its edges): from 1024 px the appointment page is exactly as tall as the window and only the open tab's panel (and the body column) scroll; below that the page scrolls and the box is capped at 70% of the screen. The calendar and the list still scroll as a page.
 - `portal-list` `/clinic/appointments`: upcoming appointments, one link each (`/clinic/appointments/<id>`).
 - `portal-sign-out` Sign out (in the sidebar; in the menu sheet on a phone) ends the session.
 - `portal-doctor-access` a doctor's account (Dr. Demir): only her blocks, list rows, `/doctors`, `/calendar` and `/appointments` rows, no chips; another doctor's appointment and its intake's `/api/pins` answer 404 (the page shows `[data-testid="appointment-not-found"]`), and no report job starts; reception gets 200 for the same ids.
@@ -61,6 +62,16 @@ Preconditions:
   40 days ahead for Emilia Schulz by SQL, opens it, and the Transcript tab says "As spoken, in
   German." in the English portal. Shot `transcript-german`. Both rows are deleted again in the
   same step (the list and the week are counted later).
+- **Long transcript.** The drive adds 60 turns (text starting "Filler line") to Emilia Schulz's
+  intake in the run's schema. At 1280×800 with the Transcript tab open: the document is as tall
+  as the window, the box scrolls (its `scrollHeight` over its `clientHeight`), opens at the top
+  faded below, is a labelled Tab stop, sits under the language line, and the body column ends in
+  the window, faded below exactly when it has more. Scrolled to its end the last line ("Filler
+  line 60", so the turns are in order) is inside the box, the page has not moved and the box is
+  faded above only; the Report tab fits the window too, and Transcript again opens at the top.
+  Shot `transcript-wide`. At 390×844 the page scrolls and the box is at most 70% of the screen
+  and scrolls. Shot `transcript-phone`. Then at 1280×500 the calendar and the list (from the
+  sidebar) carry no `data-clinic-fill` and scroll as a page. The added turns are deleted again.
 - **List.** Menu, "Appointments": Lena Fischer and Tobias Wagner rows. Shot `appointments`.
 - **Dr. Demir.** Switch to her account (looked up by `demir@`). On a phone the calendar (on the first
   day of the week with one of hers, so a block shows) and the list: no chips, the rows are exactly her upcoming appointments. Shots `demir-calendar-phone`,

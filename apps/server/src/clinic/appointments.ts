@@ -205,7 +205,9 @@ export async function appointmentDetail(
     ? await withSql(
         (sql) => sql<Turn[]>`
           select id::text as id, role, text, created_at as "createdAt"
-          from intake_turns where intake_id = ${row.intakeId} order by id
+          from intake_turns where intake_id = ${row.intakeId}
+          -- The column, not the text alias: as text "100" sorts before "99".
+          order by intake_turns.id
         `,
       )
     : [];

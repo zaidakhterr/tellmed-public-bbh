@@ -15,6 +15,8 @@ const emiliaIntake = "5eed0000-0000-4000-8000-000500000013";
 // Yusuf Kaya's appointment with Dr. Demir, with an intake.
 const yusufAppointment = "5eed0000-0000-4000-8000-000900000017";
 const yusufIntake = "5eed0000-0000-4000-8000-000500000014";
+// The marker of the turns the drive adds for a long transcript (fictional text).
+const longTurn = "Filler line";
 
 export default async function clinicPortal(ctx: DriveContext) {
   const { page } = ctx;
@@ -292,6 +294,178 @@ export default async function clinicPortal(ctx: DriveContext) {
       await ctx.query("delete from appointments where intake_id = $1", intakeId);
       await ctx.query("delete from intakes where id = $1", intakeId);
     }
+  });
+
+  await ctx.step(
+    "a long transcript scrolls inside its box; on a wide screen the page fits the window",
+    async () => {
+      // 60 more turns for Emilia's intake, in this run's schema only; taken out again below.
+      await ctx.query(
+        `delete from intake_turns where intake_id = $1 and text like $2`,
+        emiliaIntake,
+        `${longTurn}%`,
+      );
+
+      for (let index = 1; index <= 60; index += 1) {
+        await ctx.query(
+          `insert into intake_turns (intake_id, role, text) values ($1, $2, $3)`,
+          emiliaIntake,
+          index % 2 === 1 ? "agent" : "patient",
+          `${longTurn} ${index}: Does swallowing get worse in the evening, or does it stay the same all day?`,
+        );
+      }
+
+      const box = page.getByTestId("transcript-scroll");
+      const lastLine = box.locator("li", { hasText: `${longTurn} 60:` });
+      const measure = () =>
+        page.evaluate(() => {
+          const element = document.querySelector<HTMLElement>('[data-testid="transcript-scroll"]');
+          const language = document.querySelector('[data-testid="transcript-language"]');
+          const body = document.querySelector('[data-testid="body-column"]');
+
+          return {
+            page: document.documentElement.scrollHeight,
+            window: window.innerHeight,
+            scrollY: window.scrollY,
+            scrollHeight: element?.scrollHeight ?? 0,
+            clientHeight: element?.clientHeight ?? 0,
+            scrollTop: element?.scrollTop ?? -1,
+            tabIndex: element?.tabIndex ?? -2,
+            label: element?.getAttribute("aria-label") ?? "",
+            moreAbove: element?.hasAttribute("data-more-above") ?? false,
+            moreBelow: element?.hasAttribute("data-more-below") ?? false,
+            boxTop: element?.getBoundingClientRect().top ?? 0,
+            languageBottom: language?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY,
+            bodyBottom: body?.getBoundingClientRect().bottom ?? Number.POSITIVE_INFINITY,
+            bodyScrolls: (body?.scrollHeight ?? 0) > (body?.clientHeight ?? 0),
+            bodyMoreBelow: body?.hasAttribute("data-more-below") ?? false,
+          };
+        });
+
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await ctx.go(`/clinic/appointments/${emiliaAppointment}`);
+      await page.getByRole("tab", { name: "Transcript" }).click();
+      await lastLine.waitFor({ state: "attached" });
+
+      const wide = await measure();
+
+      ctx.record("transcriptWide", wide);
+      ctx.expect(
+        wide.page === wide.window,
+        `the page is as tall as the window: ${wide.page} vs ${wide.window}`,
+      );
+      ctx.expect(wide.scrollHeight > wide.clientHeight, "the transcript scrolls inside its box");
+      ctx.expect(
+        wide.scrollTop === 0 && !wide.moreAbove && wide.moreBelow,
+        "it opens at the top, faded below",
+      );
+      ctx.expect(
+        wide.tabIndex === 0 && wide.label === "Conversation",
+        "the box is a labelled Tab stop",
+      );
+      ctx.expect(
+        wide.languageBottom <= wide.boxTop,
+        "the language line stays above the scrolling text",
+      );
+      ctx.expect(wide.bodyBottom <= wide.window, "the body column ends inside the window");
+      ctx.expect(
+        wide.bodyScrolls === wide.bodyMoreBelow,
+        "the body column is faded below exactly when it has more",
+      );
+      await page.locator("[data-sonner-toast]").waitFor({ state: "detached", timeout: 10_000 });
+      await ctx.shot("transcript-wide");
+
+      // To the end of the box, then a frame for its scroll event to mark the edges.
+      await box.evaluate((element) => {
+        element.scrollTop = element.scrollHeight;
+      });
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => done(true))));
+
+      const scrolled = await measure();
+      const line = await lastLine.boundingBox();
+
+      ctx.record("transcriptWideScrolled", scrolled);
+      ctx.expect(
+        line !== null &&
+          line.y >= scrolled.boxTop &&
+          line.y + line.height <= scrolled.boxTop + scrolled.clientHeight + 1,
+        "the last line scrolls into view inside the box",
+      );
+      // Turns come in the order they were said, also past a turn id with more digits.
+      ctx.expect(
+        (await box.locator("li").last().textContent())?.includes(`${longTurn} 60:`) === true,
+        "the last turn added is the last line",
+      );
+      ctx.expect(
+        scrolled.scrollY === 0 && scrolled.page === scrolled.window,
+        "the page itself did not scroll",
+      );
+      ctx.expect(scrolled.moreAbove && !scrolled.moreBelow, "at the end it is faded above only");
+
+      // Another tab and back: the conversation opens at its top again.
+      await page.getByRole("tab", { name: "Report" }).click();
+      await page.getByTestId("report-scroll").waitFor();
+
+      const report = await measure();
+
+      ctx.expect(report.page === report.window, "with the Report tab the page fits the window too");
+      await page.getByRole("tab", { name: "Transcript" }).click();
+      await lastLine.waitFor({ state: "attached" });
+      ctx.expect((await measure()).scrollTop === 0, "the transcript opens at its top again");
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await box.scrollIntoViewIfNeeded();
+
+      const phone = await measure();
+
+      ctx.record("transcriptPhone", phone);
+      ctx.expect(phone.page > phone.window, "on a phone the page scrolls");
+      ctx.expect(
+        phone.clientHeight <= Math.ceil(phone.window * 0.7) &&
+          phone.scrollHeight > phone.clientHeight,
+        `on a phone the transcript is capped (${phone.clientHeight} px) and scrolls inside`,
+      );
+      await ctx.shot("transcript-phone");
+    },
+  );
+
+  await ctx.step("the calendar and the list still scroll as a page", async () => {
+    // A short wide window, so both are taller than it.
+    await page.setViewportSize({ width: 1280, height: 500 });
+
+    for (const [name, url, rows] of [
+      ["Calendar", "**/clinic", "[data-appointment]"],
+      ["Appointments", "**/clinic/appointments", listRow],
+    ] as const) {
+      await page.getByRole("link", { name, exact: true }).click();
+      await page.waitForURL(url);
+      // The screen's own rows: the last screen stays until the next one's script is there.
+      await page.locator(rows).first().waitFor();
+      ctx.expect(
+        (await page.locator("[data-clinic-fill]").count()) === 0,
+        `${name} is no filling page`,
+      );
+
+      const scroll = await page.evaluate(() => {
+        window.scrollTo(0, document.documentElement.scrollHeight);
+
+        return {
+          page: document.documentElement.scrollHeight,
+          window: window.innerHeight,
+          scrollY: window.scrollY,
+        };
+      });
+
+      ctx.record(`scroll${name}`, scroll);
+      ctx.expect(scroll.page > scroll.window && scroll.scrollY > 0, `${name} scrolls as a page`);
+    }
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await ctx.query(
+      `delete from intake_turns where intake_id = $1 and text like $2`,
+      emiliaIntake,
+      `${longTurn}%`,
+    );
   });
 
   await ctx.step("the Appointments list (through the menu) has the seeded patients", async () => {

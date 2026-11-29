@@ -36,7 +36,9 @@ export function Shell({
   const content = useRef<HTMLElement>(null);
 
   return (
-    <div className="min-h-dvh md:grid md:grid-cols-[16rem_minmax(0,1fr)]">
+    // A page with two columns that fills the window (`data-clinic-fill`, the appointment) makes
+    // the frame exactly as tall as the window from lg on; every other page grows and scrolls.
+    <div className="min-h-dvh md:grid md:grid-cols-[16rem_minmax(0,1fr)] lg:has-[[data-clinic-fill]]:h-dvh lg:has-[[data-clinic-fill]]:grid-rows-[minmax(0,1fr)]">
       {/* The first stop for a keyboard: past the navigation, straight to the page. */}
       <a
         href="#clinic-content"
@@ -95,7 +97,7 @@ export function Shell({
         ref={content}
         id="clinic-content"
         tabIndex={-1}
-        className="min-w-0 px-4 pt-5 pb-24 outline-none md:px-8 md:pt-8"
+        className="min-w-0 px-4 pt-5 pb-24 outline-none md:px-8 md:pt-8 lg:has-[[data-clinic-fill]]:flex lg:has-[[data-clinic-fill]]:min-h-0 lg:has-[[data-clinic-fill]]:flex-col lg:has-[[data-clinic-fill]]:pb-20"
       >
         {children}
       </main>
