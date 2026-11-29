@@ -42,6 +42,7 @@ export async function admitPatientLink(request: LinkRequest): Promise<LinkAdmiss
         smsConfigured: request.smsConfigured,
         hasOrigin: request.hasOrigin,
         onScreenSwitch: request.onScreenSwitch,
+        production: request.production,
       });
 
       if (admitted.create) {

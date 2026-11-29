@@ -11,41 +11,54 @@ test("no link made, none shown", () => {
       texted: false,
       smsConfigured: false,
       onScreenSwitch: undefined,
+      production: false,
     }),
     { texted: false },
   );
 });
 
-test("the sign-in link reaches the browser only without SMS keys or with the demo switch", () => {
+test("the sign-in link reaches the browser only with the demo switch, or without SMS keys outside production", () => {
   const table: [
+    production: boolean,
     smsConfigured: boolean,
     onScreen: string | undefined,
     texted: boolean,
     StartAnswer,
   ][] = [
-    // No Vonage keys: the prototype path, the link is shown on screen.
-    [false, undefined, false, { texted: false, link }],
-    // Keys and the demo switch exactly `true`: texted and shown.
-    [true, "true", true, { texted: true, link }],
+    // Development, no Vonage keys: a fresh clone and the drives, the link is shown on screen.
+    [false, false, undefined, false, { texted: false, link }],
+    // Production, no Vonage keys, switch off: no link, so no sign-in by a typed number.
+    [true, false, undefined, false, { texted: false }],
+    [true, false, "1", false, { texted: false }],
+    // Production, no keys, the demo switch exactly `true`: shown.
+    [true, false, "true", false, { texted: false, link }],
+    // Keys and the demo switch exactly `true`: texted and shown, in production or not.
+    [false, true, "true", true, { texted: true, link }],
+    [true, true, "true", true, { texted: true, link }],
     // Keys, switch off, text sent: the phone carries the link, the browser gets none.
-    [true, undefined, true, { texted: true }],
+    [false, true, undefined, true, { texted: true }],
+    [true, true, undefined, true, { texted: true }],
     // Keys, switch off, text failed or held back by the cap: still no link.
-    [true, undefined, false, { texted: false }],
+    [false, true, undefined, false, { texted: false }],
+    [true, true, undefined, false, { texted: false }],
   ];
 
-  for (const [smsConfigured, onScreenSwitch, texted, answer] of table) {
+  for (const [production, smsConfigured, onScreenSwitch, texted, answer] of table) {
     assert.deepEqual(
-      startAnswer({ link, texted, smsConfigured, onScreenSwitch }),
+      startAnswer({ link, texted, smsConfigured, onScreenSwitch, production }),
       answer,
-      `${smsConfigured} ${onScreenSwitch} ${texted}`,
+      `${production} ${smsConfigured} ${onScreenSwitch} ${texted}`,
     );
   }
 });
 
 test("only exactly `true` turns the switch on", () => {
   for (const onScreenSwitch of ["", "1", "TRUE", "yes", " true"]) {
-    assert.deepEqual(startAnswer({ link, texted: false, smsConfigured: true, onScreenSwitch }), {
-      texted: false,
-    });
+    assert.deepEqual(
+      startAnswer({ link, texted: false, smsConfigured: true, onScreenSwitch, production: false }),
+      {
+        texted: false,
+      },
+    );
   }
 });

@@ -6,7 +6,7 @@ import { Hono } from "hono";
 import { z } from "zod";
 import { patientDetails } from "../db/sessions.ts";
 import { redactTokens } from "../logRedact.ts";
-import { phoneEnd, signInPath } from "../patient/linkRules.ts";
+import { linkCanGo, phoneEnd, signInPath } from "../patient/linkRules.ts";
 import { linkFor } from "../patient/linkStore.ts";
 import { linkState } from "../patient/sessionRules.ts";
 import { smsOrigin } from "../patient/smsOrigin.ts";
@@ -148,8 +148,9 @@ export const patient = new Hono()
     return c.json({ slug: found.slug, name: found.name });
   })
   // Phone in, sign-in link out. The link is texted when Vonage has keys, the cap allows it and
-  // the server knows its public origin (`PUBLIC_ORIGIN`; outside production the request's URL),
-  // and returned to the browser only when no text can carry it or the demo switch is on.
+  // the server knows its public origin (`PUBLIC_ORIGIN`; outside production a loopback request
+  // URL), and returned to the browser only with the demo switch, or without keys outside
+  // production. When neither can happen, nothing is written.
   .post("/start", zValidator("json", start), async (c) => {
     const body = c.req.valid("json");
     const phone = normalisePhone(body.phone);
@@ -160,25 +161,35 @@ export const patient = new Hono()
 
     if (!found) return c.json({ error: "clinic not found" }, 404);
 
-    const patientId = await patientForPhone(found.id, phone, body.language);
+    const production = process.env.NODE_ENV === "production";
 
     // Never a request header: the origin decides where the token goes (`patient/smsOrigin.ts`).
     const origin = smsOrigin({
       publicOrigin: process.env.PUBLIC_ORIGIN,
-      production: process.env.NODE_ENV === "production",
+      production,
       requestUrl: c.req.url,
     });
 
     if (origin === undefined) holdTexts();
+
+    const delivery = {
+      smsConfigured: isConfigured("vonage"),
+      hasOrigin: origin !== undefined,
+      onScreenSwitch: process.env.SIGNIN_LINK_ON_SCREEN,
+      production,
+    };
+
+    // No text possible and no link on screen: answer before any row is written.
+    if (!linkCanGo(delivery)) return c.json({ texted: false } satisfies StartAnswer);
+
+    const patientId = await patientForPhone(found.id, phone, body.language);
 
     // Counted and stored in one transaction: no link past five live ones, none for a held text.
     const made = await requestPatientLink({
       patientId,
       clinicId: found.id,
       phone,
-      smsConfigured: isConfigured("vonage"),
-      hasOrigin: origin !== undefined,
-      onScreenSwitch: process.env.SIGNIN_LINK_ON_SCREEN,
+      ...delivery,
     });
 
     const link = made.token === undefined ? undefined : `/api/patient/link/${made.token}`;
@@ -189,13 +200,9 @@ export const patient = new Hono()
       made.text &&
       (await textLink(phone, `${smsText[body.language]} ${origin}${link}`));
 
-    // The link goes to the browser only without SMS keys or with the demo switch (`startAnswer.ts`).
-    const answer: StartAnswer = startAnswer({
-      link,
-      texted,
-      smsConfigured: isConfigured("vonage"),
-      onScreenSwitch: process.env.SIGNIN_LINK_ON_SCREEN,
-    });
+    // The link goes to the browser only with the demo switch, or without SMS keys outside
+    // production (`startAnswer.ts`).
+    const answer: StartAnswer = startAnswer({ link, texted, ...delivery });
 
     return c.json(answer);
   })
