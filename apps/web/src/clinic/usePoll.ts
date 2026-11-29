@@ -23,17 +23,19 @@ export function usePoll<T>(
 
   loader.current = load;
 
+  // Requests in the order they went out, counted for the hook's whole life (a key that comes back,
+  // such as the previous week again, keeps counting up): a slow answer that arrives after a newer
+  // one is dropped (poll.ts). Another account remounts the page (SignedIn is keyed by it), and
+  // `live` drops whatever the old one still had in flight.
+  const sent = useRef(0);
+
   useEffect(() => {
     let live = true;
-    // Requests of this key in the order they went out: a slow answer that arrives after a newer
-    // one is dropped (poll.ts). Another account remounts the page (SignedIn is keyed by it), and
-    // `live` drops whatever the old one still had in flight.
-    let sent = 0;
 
     async function refresh() {
-      sent += 1;
+      sent.current += 1;
 
-      const mine = sent;
+      const mine = sent.current;
       let next: T | Refusal;
 
       try {
