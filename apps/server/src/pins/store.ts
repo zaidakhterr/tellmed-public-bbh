@@ -88,6 +88,9 @@ export async function replaceMarks(
 ): Promise<{ pins: Pin[]; strokes: Stroke[] }> {
   await withSql((sql) =>
     sql.begin(async (tx) => {
+      // Two saves of one intake at once take turns on its row; without the lock both deletes
+      // run before either insert and the marks of both saves are kept.
+      await tx`select id from intakes where id = ${intakeId} for update`;
       await tx`delete from intake_pins where intake_id = ${intakeId}`;
 
       // One by one keeps created_at in the order the patient dropped them.
