@@ -84,17 +84,28 @@ export async function readInside(folder: string, child: string): Promise<string>
   return readFile(await inside(folder, child), "utf8");
 }
 
+/**
+ * The path a file of `folder` is about to be written to, its parent folders made; refused when
+ * it leads outside. Nothing is written, so another program (ImageMagick) may write it.
+ */
+export async function outputInside(folder: string, child: string): Promise<string> {
+  const path = await inside(folder, child);
+
+  await mkdir(dirname(path), { recursive: true });
+  // Checked again once the parents exist: one of them may be a link made meanwhile.
+  await inside(folder, child);
+
+  return path;
+}
+
 /** Write a file of `folder`, making its parent folders; refused when it leads outside. */
 export async function writeInside(
   folder: string,
   child: string,
   data: string | Uint8Array,
 ): Promise<string> {
-  const path = await inside(folder, child);
+  const path = await outputInside(folder, child);
 
-  await mkdir(dirname(path), { recursive: true });
-  // Checked again once the parents exist: one of them may be a link made meanwhile.
-  await inside(folder, child);
   await writeFile(path, data);
 
   return path;

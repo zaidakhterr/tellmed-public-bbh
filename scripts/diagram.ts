@@ -45,7 +45,7 @@ import {
   svgPath,
   versionFolder,
 } from "./diagram/lib.ts";
-import { inside, readInside, writeInside } from "./diagram/paths.ts";
+import { inside, outputInside, readInside, writeInside } from "./diagram/paths.ts";
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -191,7 +191,7 @@ if (values["dry-run"]) {
     if (photo && picture.photo) {
       const png = join(scratch, `${entry.id}.png`);
 
-      const target = await writeInside(folder, join("photo", photo), "");
+      const target = await outputInside(folder, join("photo", photo));
 
       await writeFile(png, Buffer.from(picture.photo, "base64"));
       execFileSync("magick", [png, "-resize", "900x", "-quality", "82", target]);
