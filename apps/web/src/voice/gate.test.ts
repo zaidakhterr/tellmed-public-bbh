@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { block, createGate, createGatedStream, type GateReading, gateTiming } from "./gate.ts";
+import {
+  block,
+  createGate,
+  createGatedStream,
+  type GateReading,
+  gateOnAt,
+  gateTiming,
+} from "./gate.ts";
 
 /** 20 ms blocks per second. */
 const second = 50;
@@ -311,4 +318,14 @@ test("the stream sends one frame per frame in, open audio bit for bit, closed as
   // The tone (13 frames) and a little either side got through; the hiss after it did not.
   assert.ok(open >= 13 * frame);
   assert.ok(flatOut.slice(35 * frame).every((sample) => sample === 0));
+});
+
+test("the test page's switch turns the gate off on that page only", () => {
+  assert.equal(gateOnAt("/dev/voice", false), false);
+  assert.equal(gateOnAt("/dev/voice", true), true);
+
+  // The intake on the same phone keeps the gate on, whatever was switched on the test page.
+  for (const path of ["/c/demo/intake/abc", "/", "/dev/voice/", "/c/demo"]) {
+    assert.equal(gateOnAt(path, false), true, path);
+  }
 });
