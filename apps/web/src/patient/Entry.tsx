@@ -457,13 +457,16 @@ function longDate(day: string, locale: string): string {
 
 /**
  * What the clinic has on file, read-only: only the fields that are known (a patient new to the
- * clinic sees their phone number), and the way to sign out on this phone.
+ * clinic sees their phone number), and the way to sign out on this phone. The values are blurred
+ * until the patient taps them or Show, so a screen someone else can see (a demo, a waiting room)
+ * gives nothing away; every load starts blurred.
  */
 function Details({ me, onSignOut }: { me: Me; onSignOut: () => Promise<void> }) {
   const t = useStrings(strings);
   const { language } = useLanguage();
   const locale = language === "de" ? "de-DE" : "en-GB";
   const [busy, setBusy] = useState(false);
+  const [shown, setShown] = useState(false);
 
   const unit = (value: number, name: string, unitDisplay: "long" | "short") =>
     new Intl.NumberFormat(locale, { style: "unit", unit: name, unitDisplay }).format(value);
@@ -501,17 +504,40 @@ function Details({ me, onSignOut }: { me: Me; onSignOut: () => Promise<void> }) 
       aria-labelledby="your-details"
       data-testid="your-details"
     >
-      <h2 id="your-details" className="text-sm font-medium">
-        {t.details}
-      </h2>
-      <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <h2 id="your-details" className="text-sm font-medium">
+          {t.details}
+        </h2>
+        <Button
+          variant="ghost"
+          className="h-11 px-4"
+          aria-pressed={shown}
+          data-testid="details-toggle"
+          onClick={() => setShown((now) => !now)}
+        >
+          {shown ? t.detailsHide : t.detailsShow}
+        </Button>
+      </div>
+      <dl
+        className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm"
+        data-hidden={shown ? undefined : ""}
+        onClick={shown ? undefined : () => setShown(true)}
+      >
         {fields.flatMap(({ key, label, value }) =>
           value === undefined
             ? []
             : [
                 <div key={key} className="contents" data-testid={`detail-${key}`}>
                   <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="tabular-nums [overflow-wrap:anywhere]">{value}</dd>
+                  <dd
+                    className={
+                      shown
+                        ? "tabular-nums [overflow-wrap:anywhere]"
+                        : "tabular-nums [overflow-wrap:anywhere] blur-sm select-none"
+                    }
+                  >
+                    {value}
+                  </dd>
                 </div>,
               ],
         )}
