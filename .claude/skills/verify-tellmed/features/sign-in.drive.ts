@@ -4,6 +4,8 @@ import { createHash } from "node:crypto";
 import type { DriveContext } from "../lib/browser.ts";
 import { fakePhone, lang } from "../lib/patient.ts";
 
+const sha256 = (token: string) => createHash("sha256").update(token).digest("hex");
+
 export default async function signIn(ctx: DriveContext) {
   const { page } = ctx;
 
@@ -34,12 +36,13 @@ export default async function signIn(ctx: DriveContext) {
     return patient;
   });
 
-  const sessionRows = async (name: string) =>
+  // This drive's own session (other drives sign the same patient in): its row by the cookie's hash.
+  const sessionRows = async (token: string) =>
     ctx.query<{ expiresInDays: number; lastSeenAgoHours: number }>(
-      `select extract(epoch from s.expires_at - now()) / 86400 as "expiresInDays",
-              extract(epoch from now() - s.last_seen_at) / 3600 as "lastSeenAgoHours"
-       from patient_sessions s join patients p on p.id = s.patient_id where p.name = $1`,
-      name,
+      `select extract(epoch from expires_at - now()) / 86400 as "expiresInDays",
+              extract(epoch from now() - last_seen_at) / 3600 as "lastSeenAgoHours"
+       from patient_sessions where token_hash = $1`,
+      sha256(token),
     );
 
   const cookieValue = async () =>
@@ -48,7 +51,7 @@ export default async function signIn(ctx: DriveContext) {
   const session = await ctx.step("the link starts a session of its own, for 90 days", async () => {
     const cookie = await cookieValue();
     const link = ctx.run.links["Sara Yilmaz"] ?? "";
-    const rows = await sessionRows("Sara Yilmaz");
+    const rows = await sessionRows(cookie?.value ?? "");
 
     ctx.record("patientMe", me);
     ctx.record("patientCookie", {
@@ -65,7 +68,7 @@ export default async function signIn(ctx: DriveContext) {
     );
     ctx.expect(page.url().endsWith("/c/demo"), "the link lands on /c/demo");
     ctx.expect(
-      rows.length >= 1 && rows.every((row) => row.expiresInDays > 89.9),
+      rows.length === 1 && rows.every((row) => row.expiresInDays > 89.9),
       "patient_sessions holds a row that ends in 90 days",
     );
 
@@ -111,12 +114,12 @@ export default async function signIn(ctx: DriveContext) {
     await ctx.query(
       `update patient_sessions set last_seen_at = now() - interval '2 days',
               expires_at = now() + interval '10 days'
-       where patient_id = (select id from patients where name = $1)`,
-      "Sara Yilmaz",
+       where token_hash = $1`,
+      sha256(session),
     );
 
     const renewed = await ctx.api("/api/patient/me");
-    const rows = await sessionRows("Sara Yilmaz");
+    const rows = await sessionRows(session);
 
     ctx.record("renewed", {
       status: renewed.status,
@@ -126,7 +129,8 @@ export default async function signIn(ctx: DriveContext) {
     ctx.expect(renewed.status === 200, "an aged session still signs in");
     ctx.expect(Boolean(renewed.headers["set-cookie"]), "the renewal sets the cookie again");
     ctx.expect(
-      rows.every((row) => row.expiresInDays > 89.9 && row.lastSeenAgoHours < 1),
+      rows.length === 1 &&
+        rows.every((row) => row.expiresInDays > 89.9 && row.lastSeenAgoHours < 1),
       "the session ends 90 days from now again",
     );
   });
@@ -138,7 +142,7 @@ export default async function signIn(ctx: DriveContext) {
     await ctx.shot("signed-out");
 
     const after = await ctx.api("/api/patient/me");
-    const rows = await sessionRows("Sara Yilmaz");
+    const rows = await sessionRows(session);
 
     ctx.record("signedOutMe", after.status);
     ctx.expect(after.status === 401, "after sign-out /api/patient/me answers 401");
@@ -178,7 +182,7 @@ export default async function signIn(ctx: DriveContext) {
     const [made] = await ctx.query<{ minutes: number }>(
       `select round(extract(epoch from expires_at - created_at) / 60)::int as minutes
        from patient_links where token_hash = $1`,
-      createHash("sha256").update(token).digest("hex"),
+      sha256(token),
     );
 
     // A message app's preview, then the patient's tap.
@@ -204,7 +208,7 @@ export default async function signIn(ctx: DriveContext) {
 
     await ctx.query(
       `update patient_links set expires_at = now() - interval '1 minute' where token_hash = $1`,
-      createHash("sha256").update(token).digest("hex"),
+      sha256(token),
     );
 
     const expired = await ctx.api(link);
