@@ -300,6 +300,7 @@ export function planFromEnv(
   read: (path: string) => string,
 ): TlsPlan {
   const insecure = vars.DATABASE_TLS_INSECURE;
+
   const base = {
     url: vars.DATABASE_URL,
     insecure,

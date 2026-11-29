@@ -215,6 +215,7 @@ test("planFromEnv reads NODE_ENV and PGHOST", () => {
   const read = () => "";
   const prod = planFromEnv({ DATABASE_URL: remote, NODE_ENV: "production" }, read);
   const dev = planFromEnv({ DATABASE_URL: remote, NODE_ENV: "development" }, read);
+
   const viaPgHost = planFromEnv(
     { DATABASE_URL: "postgres:///app", PGHOST: "db.example.test" },
     read,
