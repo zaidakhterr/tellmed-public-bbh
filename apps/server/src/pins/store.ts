@@ -1,5 +1,6 @@
 /** Queries behind the body pins: who may see an intake's marks, and the pins and strokes themselves. */
 import { withSql } from "@tellmed/partners/postgres";
+import { ownerAccess } from "./writable.ts";
 
 export type Pin = {
   id: string;
@@ -21,7 +22,12 @@ export type NewPin = Omit<Pin, "id">;
 export type Stroke = { view: "front" | "back"; points: [number, number][] };
 
 /** `doctorIds`: the doctors of the intake's appointments (none before one is booked). */
-export type IntakeOwner = { patientId: string; clinicId: string; doctorIds: string[] };
+export type IntakeOwner = {
+  patientId: string;
+  clinicId: string;
+  status: string;
+  doctorIds: string[];
+};
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -32,7 +38,7 @@ export function isUuid(value: string): boolean {
 export async function intakeOwner(intakeId: string): Promise<IntakeOwner | undefined> {
   const rows = await withSql(
     (sql) => sql<IntakeOwner[]>`
-      select i.patient_id as "patientId", i.clinic_id as "clinicId",
+      select i.patient_id as "patientId", i.clinic_id as "clinicId", i.status,
              array(
                select a.doctor_id::text from appointments a
                where a.intake_id = i.id and a.clinic_id = i.clinic_id
@@ -80,17 +86,23 @@ export async function pinsFor(intakeId: string): Promise<Pin[]> {
 /**
  * Replace every pin of the intake, and every stroke when `strokes` is given,
  * in one transaction. Without `strokes` the drawn lines stay as they are.
+ * Undefined, and nothing changed, once the intake is no longer open.
  */
 export async function replaceMarks(
   intakeId: string,
   pins: readonly NewPin[],
   strokes?: readonly Stroke[],
-): Promise<{ pins: Pin[]; strokes: Stroke[] }> {
-  await withSql((sql) =>
+): Promise<{ pins: Pin[]; strokes: Stroke[] } | undefined> {
+  const written = await withSql((sql) =>
     sql.begin(async (tx) => {
       // Two saves of one intake at once take turns on its row; without the lock both deletes
-      // run before either insert and the marks of both saves are kept.
-      await tx`select id from intakes where id = ${intakeId} for update`;
+      // run before either insert and the marks of both saves are kept. Read under the lock, a
+      // booking or an emergency that got there first leaves the marks as they were.
+      const [row] = await tx<{ status: string }[]>`
+        select status from intakes where id = ${intakeId} for update`;
+
+      if (!row || ownerAccess(row.status) !== "write") return false;
+
       await tx`delete from intake_pins where intake_id = ${intakeId}`;
 
       // One by one keeps created_at in the order the patient dropped them.
@@ -102,7 +114,7 @@ export async function replaceMarks(
         `;
       }
 
-      if (!strokes) return;
+      if (!strokes) return true;
 
       await tx`delete from intake_strokes where intake_id = ${intakeId}`;
 
@@ -112,8 +124,12 @@ export async function replaceMarks(
           values (${intakeId}, ${stroke.view}, ${tx.json(stroke.points)}, clock_timestamp())
         `;
       }
+
+      return true;
     }),
   );
+
+  if (!written) return undefined;
 
   return { pins: await pinsFor(intakeId), strokes: await strokesFor(intakeId) };
 }
