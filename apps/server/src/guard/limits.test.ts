@@ -7,6 +7,9 @@ import { rateLimits } from "./rateLimit.ts";
 // bodies below are ones the validators refuse (400) before any query.
 
 test("the start after the limit is 429 with Retry-After; another address still passes", async () => {
+  // The limits are on whatever the shell running the tests says.
+  delete process.env.RATE_LIMITS;
+
   const start = (address: string) =>
     app.request("/api/patient/start", {
       method: "POST",
