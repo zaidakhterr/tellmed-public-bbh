@@ -1,0 +1,11 @@
+The atlas data in this folder (public/atlas/: the figures and their manifest) is drawn from
+reference images rendered from BodyParts3D, and every structure in it is named from that dataset.
+
+BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International
+
+Dataset: https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html
+Licence: https://creativecommons.org/licenses/by/4.0/ (terms: https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html)
+
+The figures were drawn by F13 Espresso from those renders and changed from them: fitted to one
+frame, named by overlap with the renders and checked by script. They are a picture of the
+dataset, not reviewed by a clinician.

@@ -1,6 +1,7 @@
 packages:
   - apps/*
   - packages/*
+  - f13-diagram/playground
 allowBuilds:
   esbuild: true
   protobufjs: false

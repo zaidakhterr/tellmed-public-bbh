@@ -15,6 +15,13 @@ const servesWeb = existsSync(webIndex);
 
 const withWeb = new Hono()
   .route("/", app)
+  // The atlas playground (f13-diagram/playground) is built into dist/atlas/playground/ and loads
+  // its files relative to that folder, so its address without the slash moves to the one with it.
+  .get("/atlas/playground", (c) => {
+    const query = new URL(c.req.url).search;
+
+    return c.redirect(`/atlas/playground/${query}`, 308);
+  })
   .use(
     "*",
     serveStatic({
