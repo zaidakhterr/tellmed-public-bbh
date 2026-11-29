@@ -46,14 +46,20 @@ export default async function clinicPortal(ctx: DriveContext) {
         els.map((el) => [el.getAttribute("data-appointment"), el.getAttribute("data-doctor")]),
       );
   // Each doctor's block fill (`var(--doctor-n-soft)`), to see it is the same in every account.
+  // A doctor's colour only: where a block sits (its lane beside others) differs by account.
   const blockTones = () =>
-    page
-      .locator("[data-appointment]")
-      .evaluateAll((els) =>
-        Object.fromEntries(
-          els.map((el) => [el.getAttribute("data-doctor"), el.getAttribute("style") ?? ""]),
-        ),
-      );
+    page.locator("[data-appointment]").evaluateAll((els) =>
+      Object.fromEntries(
+        els.map((el) => {
+          const style = el.getAttribute("style") ?? "";
+          const colour = style
+            .split(";")
+            .filter((rule) => /^\s*(background-color|border-color|border-style)\s*:/.test(rule));
+
+          return [el.getAttribute("data-doctor"), colour.join(";").trim()];
+        }),
+      ),
+    );
   let receptionTones: Record<string, string> = {};
   let brandtTones: Record<string, string> = {};
 
