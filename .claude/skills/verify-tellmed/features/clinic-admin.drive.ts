@@ -364,6 +364,14 @@ export default async function clinicAdmin(ctx: DriveContext) {
     });
 
     await ctx.step("the admin makes the member an admin in the row", async () => {
+      // The member's own session, kept from its sign-in: the role is read on every request.
+      const asMember = (path: string) =>
+        fetch(`${ctx.web}${path}`, { headers: { cookie: `tm_staff=${memberCookie}` } });
+      const before = await asMember("/api/clinic/members");
+
+      ctx.record("memberSessionBefore", before.status);
+      ctx.expect(before.status === 403, `as a doctor the session gets 403, got ${before.status}`);
+
       const saved = page.waitForResponse((r) => r.request().method() === "PATCH");
 
       await row(memberId ?? "")
@@ -388,6 +396,12 @@ export default async function clinicAdmin(ctx: DriveContext) {
         stored?.role === "admin" && stored.doctorId === null,
         "the row is admin now, with no doctor link",
       );
+      const after = await asMember("/api/clinic/members");
+      const me = await (await asMember("/api/clinic/me")).json();
+
+      ctx.record("memberSessionAfter", { members: after.status, role: me?.role });
+      ctx.expect(after.status === 200, `the same session gets Members now, got ${after.status}`);
+      ctx.expect(me?.role === "admin", "and /me says admin");
       await ctx.shot("member-promoted");
     });
 
