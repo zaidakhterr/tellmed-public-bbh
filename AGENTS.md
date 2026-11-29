@@ -578,7 +578,9 @@ so a session marker (`tellmed.calling`) sends the link's `/c/<slug>` on into the
 large "Start talking" button asks for the tap. The patient's appointments stay listed below, and
 under them, signed in, one quiet card "Your details" (`[data-testid="your-details"]`, read-only):
 the fields `/me` has (`detail-name`, `detail-phone`, `detail-date-of-birth`, `detail-age`,
-`detail-height`, `detail-weight`; a patient new to the clinic sees the phone), a line that the
+`detail-height`, `detail-weight`; a patient new to the clinic sees the phone), their values blurred
+until the patient taps them or Show (`[data-testid="details-toggle"]`, `aria-pressed`; Hide blurs
+them again, and every load starts blurred, so a screen others can see gives nothing away), a line that the
 clinic uses them for the file, and Sign out (`[data-testid="sign-out"]`, 44 px). Sign out posts
 through the API client, which also drops the early answers (`src/early.ts`). Once the server
 confirms, the screen drops the patient's details and appointments at once, forgets
