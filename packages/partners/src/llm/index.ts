@@ -20,12 +20,22 @@ export type LlmOptions = {
   instructions?: string;
   /** Gemini only. "low" answers soonest; leave unset for the model's default. */
   thinking?: "low" | "medium" | "high";
+  /** The call is given up after this long. Default `modelTimeoutMs`. */
+  timeoutMs?: number;
 };
+
+/**
+ * No model call waits longer than this: a turn takes about a second and a report about ten, so
+ * a call still open after a minute is hung, and whoever waits on it (a patient's turn holds its
+ * intake meanwhile) gets a failure instead.
+ */
+export const modelTimeoutMs = 60_000;
 
 function settings(options: LlmOptions) {
   return {
     model: options.model ?? geminiModel("fast"),
     instructions: options.instructions,
+    abortSignal: AbortSignal.timeout(options.timeoutMs ?? modelTimeoutMs),
     providerOptions: options.thinking
       ? { google: { thinkingConfig: { thinkingLevel: options.thinking } } }
       : undefined,
