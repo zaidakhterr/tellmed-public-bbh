@@ -23,6 +23,7 @@ import {
   type StaffSession,
   staffBySession,
 } from "./db/sessions.ts";
+import { admitPatientLink, type LinkRequest } from "./patient/linkStore.ts";
 import {
   linkExpiry,
   linkMinutes,
@@ -84,6 +85,24 @@ export async function createPatientLink(
   await insertPatientLink(patientId, hashToken(token), linkExpiry(new Date(), minutes));
 
   return token;
+}
+
+/**
+ * A texted link for `/start`, made only when `patient/linkRules.ts` admits it (counted in the
+ * database, so the cap holds across processes and restarts). No token when none was made.
+ */
+export async function requestPatientLink(
+  request: Omit<LinkRequest, "tokenHash" | "expiresAt">,
+): Promise<{ token: string | undefined; text: boolean }> {
+  const token = newToken();
+
+  const admitted = await admitPatientLink({
+    ...request,
+    tokenHash: hashToken(token),
+    expiresAt: linkExpiry(new Date()),
+  });
+
+  return { token: admitted.create ? token : undefined, text: admitted.text };
 }
 
 /** The link behind a token and whether it still signs in. */

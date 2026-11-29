@@ -4,6 +4,18 @@ import { type StartAnswer, startAnswer } from "./startAnswer.ts";
 
 const link = "/api/patient/link/c2lnbi1pbi10b2tlbg";
 
+test("no link made, none shown", () => {
+  assert.deepEqual(
+    startAnswer({
+      link: undefined,
+      texted: false,
+      smsConfigured: false,
+      onScreenSwitch: undefined,
+    }),
+    { texted: false },
+  );
+});
+
 test("the sign-in link reaches the browser only without SMS keys or with the demo switch", () => {
   const table: [
     smsConfigured: boolean,

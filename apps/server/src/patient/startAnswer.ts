@@ -8,7 +8,8 @@
 export type StartAnswer = { texted: boolean; link?: string };
 
 export type StartInput = {
-  link: string;
+  /** None when no link was made (`linkRules.ts`: past five live ones, or a held text). */
+  link: string | undefined;
   texted: boolean;
   /** Vonage has its keys. */
   smsConfigured: boolean;
@@ -21,7 +22,7 @@ export function linkOnScreen(smsConfigured: boolean, onScreenSwitch: string | un
 }
 
 export function startAnswer(input: StartInput): StartAnswer {
-  return linkOnScreen(input.smsConfigured, input.onScreenSwitch)
+  return input.link !== undefined && linkOnScreen(input.smsConfigured, input.onScreenSwitch)
     ? { texted: input.texted, link: input.link }
     : { texted: input.texted };
 }

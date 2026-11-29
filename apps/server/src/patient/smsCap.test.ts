@@ -1,36 +1,35 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createSmsCap } from "./smsCap.ts";
+import { smsAllowed, smsLimits } from "./smsCap.ts";
 
-const limits = { perNumber: 2, perNumberMs: 1000, total: 3, totalMs: 5000 };
+test("a number gets three texts in its window, a clinic sixty in its hour", () => {
+  const table: [string, number, number, boolean][] = [
+    ["the first text", 0, 0, true],
+    ["the third to one number", 2, 2, true],
+    ["a fourth to the same number", 3, 3, false],
+    ["another number while one is held", 0, 3, true],
+    ["the clinic's sixtieth", 0, 59, true],
+    ["the clinic's sixty-first", 0, 60, false],
+  ];
 
-test("a number gets its texts, then no more until its window has passed", () => {
-  const cap = createSmsCap(limits);
-
-  assert.equal(cap.allow("+491", 0), true);
-  assert.equal(cap.allow("+491", 100), true);
-  assert.equal(cap.allow("+491", 200), false);
-  assert.equal(cap.allow("+492", 200), true, "another number is not held back");
-  assert.equal(cap.allow("+491", 1001), false, "the total for the hour is used up");
+  for (const [name, toNumber, total, expected] of table) {
+    assert.equal(smsAllowed({ toNumber, total }), expected, name);
+  }
 });
 
-test("a refused text is not counted", () => {
-  const cap = createSmsCap({ ...limits, total: 10 });
-
-  assert.equal(cap.allow("+491", 0), true);
-  assert.equal(cap.allow("+491", 10), true);
-
-  for (let at = 20; at < 900; at += 20) assert.equal(cap.allow("+491", at), false);
-
-  assert.equal(cap.allow("+491", 1011), true, "the window is counted from the texts that went out");
+test("the limits stay as they were", () => {
+  assert.deepEqual(smsLimits, {
+    perNumber: 3,
+    perNumberMs: 10 * 60_000,
+    total: 60,
+    totalMs: 60 * 60_000,
+  });
 });
 
-test("the total cap frees up as texts age out", () => {
-  const cap = createSmsCap(limits);
+test("smaller limits apply as given", () => {
+  const limits = { perNumber: 1, perNumberMs: 1000, total: 2, totalMs: 5000 };
 
-  assert.equal(cap.allow("+491", 0), true);
-  assert.equal(cap.allow("+492", 0), true);
-  assert.equal(cap.allow("+493", 0), true);
-  assert.equal(cap.allow("+494", 100), false);
-  assert.equal(cap.allow("+494", 5001), true);
+  assert.equal(smsAllowed({ toNumber: 0, total: 1 }, limits), true);
+  assert.equal(smsAllowed({ toNumber: 1, total: 1 }, limits), false);
+  assert.equal(smsAllowed({ toNumber: 0, total: 2 }, limits), false);
 });

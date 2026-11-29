@@ -9,14 +9,13 @@ import { redactTokens } from "../logRedact.ts";
 import { phoneEnd, signInPath } from "../patient/linkRules.ts";
 import { linkFor } from "../patient/linkStore.ts";
 import { linkState } from "../patient/sessionRules.ts";
-import { createSmsCap } from "../patient/smsCap.ts";
 import { smsOrigin } from "../patient/smsOrigin.ts";
 import { type StartAnswer, startAnswer } from "../patient/startAnswer.ts";
 import {
-  createPatientLink,
   endPatientSession,
   hashToken,
   openPatientLink,
+  requestPatientLink,
   requirePatient,
   startPatientSession,
 } from "../session.ts";
@@ -114,8 +113,6 @@ const smsText = {
   de: "Ihr TellMed-Link:",
 };
 
-const smsCap = createSmsCap();
-
 let heldLogged = false;
 
 /** In production without `PUBLIC_ORIGIN` no text goes out; said once in the log. */
@@ -164,7 +161,6 @@ export const patient = new Hono()
     if (!found) return c.json({ error: "clinic not found" }, 404);
 
     const patientId = await patientForPhone(found.id, phone, body.language);
-    const link = `/api/patient/link/${await createPatientLink(patientId)}`;
 
     // Never a request header: the origin decides where the token goes (`patient/smsOrigin.ts`).
     const origin = smsOrigin({
@@ -175,10 +171,22 @@ export const patient = new Hono()
 
     if (origin === undefined) holdTexts();
 
+    // Counted and stored in one transaction: no link past five live ones, none for a held text.
+    const made = await requestPatientLink({
+      patientId,
+      clinicId: found.id,
+      phone,
+      smsConfigured: isConfigured("vonage"),
+      hasOrigin: origin !== undefined,
+      onScreenSwitch: process.env.SIGNIN_LINK_ON_SCREEN,
+    });
+
+    const link = made.token === undefined ? undefined : `/api/patient/link/${made.token}`;
+
     const texted =
       origin !== undefined &&
-      isConfigured("vonage") &&
-      smsCap.allow(phone, Date.now()) &&
+      link !== undefined &&
+      made.text &&
       (await textLink(phone, `${smsText[body.language]} ${origin}${link}`));
 
     // The link goes to the browser only without SMS keys or with the demo switch (`startAnswer.ts`).
