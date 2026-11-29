@@ -75,7 +75,8 @@ The `journey` drive of the `verify-tellmed` skill proves it in one command.
   the API is the client in `packages/partners/src/espresso/`.
 - `README.md`: the page for a reader new to the project (the live demo, setup from a fresh clone,
   the table of every API, framework and tool, known limits). `docs/architecture.md`: one page on
-  how it fits together, with the diagrams. `docs/img/` holds the README's screenshots. When a
+  how it fits together, with the diagrams. `docs/img/` holds the README's screenshots
+  and the playground's GIF (frames from headless Chromium, put together with ffmpeg). When a
   change makes a line in them untrue (a setup step, a route in a diagram, a limit), correct it in
   the same change.
 - `tools/oxlint/anti-slop/`: vendored lint rules. Do not edit; see its `UPSTREAM.md`.
@@ -211,7 +212,8 @@ with the slash (the one route in `src/index.ts`). In development it runs alone:
 not serve it. It is not linked from any app screen and shares no code with `apps/web`.
 `f13-diagram/pipeline/` holds the scripts that drew and checked it, as they were run (`as-run/`
 is outside Biome and oxlint; `f13-request.ts` is the one F13 call, through `@tellmed/partners`),
-and its `README.md` the steps, the pass rule and the numbers. The `public/atlas/` data is outside
+and its `README.md` the steps, the pass rule and the numbers; `requests/` is the log of every
+F13 request behind the atlas (870, one JSON line each). The `public/atlas/` data is outside
 Biome too (a generated 2.4 MB manifest).
 
 ### Areas

@@ -38,6 +38,26 @@ International** (https://dbarchive.biosciencedbc.jp/en/bodyparts3d/download.html
 | 6. Merge              | `as-run/5-merge/merge.py`                                                                                                                      | Merges the skeleton, muscles and organs passes into one atlas folder; `sternum.py` re-scores one patch, `overlaps.py` reviews overlapping muscle pairs.                                                                                                                                                                                                                                                                                              |
 | 7. Viewer data        | `as-run/6-viewer-data/build-atlas.ts`                                                                                                          | Builds `../playground/public/atlas/` (manifest and cleaned SVGs) from the merged atlas (`F13_ATLAS`), with the structure tree in `tree.ts`. It also expects the viewer's earlier inputs (`src-svg/`, `atlas-src/`) next to it, which are not committed.                                                                                                                                                                                              |
 
+## The requests
+
+`requests/` holds the log of every F13 request behind the atlas, as the passes wrote it: one JSON
+line per attempt with the time (UTC), the words sent, the reference picture's name (the pictures
+are in the working folder, not here), the status, the seconds and the size of the answer, and
+what the pass counted in it. Each file's first line is the `GET /models` check that opened the
+pass. Two requests of the first pass used a render of another dataset as a trial
+(`b-zanatomy-knee-*`); nothing of them is in the atlas.
+
+| File                 | Pass                                             | Requests | Answered |
+| -------------------- | ------------------------------------------------ | -------: | -------: |
+| `1-explore.jsonl`    | Outline, knee and hand trials                    |       50 |       48 |
+| `2-first-pass.jsonl` | Skeleton and muscles by region                   |      198 |      193 |
+| `3-skeleton.jsonl`   | Skeleton in smaller tiles (`as-run/2-skeleton/`) |       66 |       65 |
+| `4-muscles.jsonl`    | Muscles in separated sets (`as-run/3-muscles/`)  |      303 |      277 |
+| `5-organs.jsonl`     | Organs and vessels (`as-run/4-organs/`)          |      253 |      233 |
+
+870 requests on 28 and 29 Nov 2026, 816 answered with a drawing (13.4 s on average), 52 with a
+502 and 2 with a 429.
+
 ## What was measured
 
 Counted on the merged atlas. "Drawn and checked" means the structure matched by the rule in step
@@ -64,7 +84,8 @@ no clinician has reviewed the drawings.
   reads it) in `.env`.
 - **The same drawings.** F13 does not draw the same picture twice, so a re-run gives other
   drawings and slightly different counts; the check decides again which are named.
-- **The working folder.** References, raw answers, scores and intermediate figures (several GB)
-  were not committed, and the frozen copies of the renderer that later passes used are not here.
+- **The working folder.** The request logs are in `requests/`; the references, raw answers,
+  scores and intermediate figures (several GB) were not committed, and the frozen copies of the
+  renderer that later passes used are not here.
 - **Choices made by hand** between passes: which tiles to redraw, which depth peels to keep
   (`KEEP_LAYERS` in `merge.py`), which liver segments not to label.
