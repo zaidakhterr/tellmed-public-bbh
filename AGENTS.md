@@ -154,6 +154,23 @@ reads it only through `apps/web/src/atlas/manifest.ts`, which re-exports `atlasL
 `atlasFrame`, `AtlasLayer` and `diagramFigures` and adds `layerSvg(id)` and `layerPhoto(file)`; use
 those instead of globbing the SVG files. That file is the one place the app names the version.
 
+### Atlas playground
+
+`f13-diagram/playground/` (workspace package `@tellmed/atlas-playground`, Vite and React, no
+Tailwind) is a stand-alone zoom viewer of the newer atlas (skeleton, muscles with depth peels,
+organs, vessels hidden unless `?systems=vessels`; `?debug=1` adds a readout), with its built data
+in `public/atlas/` (manifest and SVGs, format in the viewer's `src/format.ts`) and the dataset
+credit in `NOTICE`. It builds with base `/atlas/playground/` into `apps/web/dist/atlas/playground/`,
+so the root `pnpm build` and the `Dockerfile` run it after the web app (whose build empties
+`dist/`); the server serves it as static files and sends `/atlas/playground` on to the address
+with the slash (the one route in `src/index.ts`). In development it runs alone:
+`pnpm --filter @tellmed/atlas-playground dev` (port 5174, `/atlas/playground/`); `pnpm dev` does
+not serve it. It is not linked from any app screen and shares no code with `apps/web`.
+`f13-diagram/pipeline/` holds the scripts that drew and checked it, as they were run (`as-run/`
+is outside Biome and oxlint; `f13-request.ts` is the one F13 call, through `@tellmed/partners`),
+and its `README.md` the steps, the pass rule and the numbers. The `public/atlas/` data is outside
+Biome too (a generated 2.4 MB manifest).
+
 ### Areas
 
 Each feature owns its files. Adding a route inside an area needs no edit to `app.ts` or `App.tsx`.
