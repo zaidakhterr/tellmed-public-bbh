@@ -64,12 +64,20 @@ export function conversationBlock(turns: readonly Turn[]): string {
 
 /**
  * Labelled lines (`- key: value`), each value cleaned to one line, so a value
- * can't add a line of its own. The facts are the model's notes, not the
+ * can't add a line of its own or run past `factChars`. The facts are the model's notes, not the
  * patient's words; in a tagged block the model filled them less often.
  */
 export function factLines(entries: readonly (readonly [string, string])[]): string {
-  return entries.map(([key, value]) => `- ${key}: ${cleanData(value)}`).join("\n");
+  return entries
+    .map(([key, value]) => `- ${key}: ${cleanData(value).slice(0, factChars).trim()}`)
+    .join("\n");
 }
+
+/**
+ * The longest fact value that enters a prompt: a note of a few words is far
+ * shorter, so only a value grown into a paragraph (instructions included) is cut.
+ */
+export const factChars = 300;
 
 /** The longest line the receptionist may say; its lines are one or two short sentences. */
 export const sayChars = 300;

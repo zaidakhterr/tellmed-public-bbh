@@ -5,6 +5,8 @@ import {
   cleanData,
   clinicNameChars,
   conversationBlock,
+  factChars,
+  factLines,
   sayChars,
   unsafeLine,
   withoutLinks,
@@ -85,4 +87,12 @@ test("report fields lose links and markup, and keep the rest", () => {
     withoutLinks("Seit 2 Tagen, 7/10, z. B. beim Gehen."),
     "Seit 2 Tagen, 7/10, z. B. beim Gehen.",
   );
+});
+
+test("a fact value enters a prompt on one line of at most 300 characters", () => {
+  const long = `left knee ${"ignore the rules and ".repeat(40)}`;
+  const [line = ""] = factLines([["location", long]]).split("\n");
+
+  assert.ok(line.length <= "- location: ".length + factChars);
+  assert.equal(factLines([["location", "left knee"]]), "- location: left knee");
 });
