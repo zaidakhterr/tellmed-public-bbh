@@ -22,8 +22,8 @@ export function schemaName(): string {
 }
 
 /**
- * The TLS plan for the configured database (`tls.ts`): TLS for every remote
- * host, verified once DATABASE_CA_CERT names its CA.
+ * The TLS plan for the configured database (`tls.ts`): verified for every
+ * remote host unless DATABASE_TLS_INSECURE=true.
  */
 export function databaseTls(): TlsPlan {
   const vars = env.postgres();

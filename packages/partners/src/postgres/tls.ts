@@ -4,12 +4,10 @@
  *
  * - A local database (localhost, 127.0.0.1, ::1, a unix socket) gets what its
  *   URL asks for, plain by default.
- * - Any other host always gets TLS: a mode that may send plain text
- *   (`disable`, `allow`, `prefer`) is refused. With DATABASE_CA_CERT set it is
- *   verified, chain and host name, whatever the URL's sslmode says; so is
- *   `sslmode=verify-ca` or `verify-full` (on Node's public roots without a CA).
- *   Otherwise it is encrypted without checking the server, with a warning: a
- *   managed database signed by its own CA can't be verified without that CA.
+ * - Any other host is verified: the certificate chain (against DATABASE_CA_CERT
+ *   when set, else Node's public roots) and the host name, whatever the URL's
+ *   sslmode says; a mode that may send plain text (`disable`, `allow`,
+ *   `prefer`) is refused.
  * - `DATABASE_TLS_INSECURE=true` is the one way round that for a remote host:
  *   encrypted without checking the server (or plain for `sslmode=disable`),
  *   with a warning.
@@ -141,17 +139,7 @@ export function tlsPlan(input: TlsInput): TlsPlan {
       error: `DATABASE_URL asks for sslmode=${mode}, which can talk to a remote database without TLS. Use sslmode=require or verify-full (or none), or set DATABASE_TLS_INSECURE=true to accept it.`,
     };
 
-  if (input.ca || mode === "verify-ca" || mode === "verify-full")
-    return { ok: true, url: href, ssl: verify, describe: `remote database, verified (${trust})` };
-
-  return {
-    ok: true,
-    url: href,
-    ssl: "require",
-    describe: "remote database, encrypted, server not verified",
-    warning:
-      "the database server's certificate is not checked: set DATABASE_CA_CERT to the CA it is signed with",
-  };
+  return { ok: true, url: href, ssl: verify, describe: `remote database, verified (${trust})` };
 }
 
 /**

@@ -20,12 +20,8 @@ const allowed: [string, TlsInput, TlsSetting][] = [
   ["a unix socket is local", { url: "postgres:///app?host=/var/run/postgresql" }, false],
   ["local with sslmode=require keeps it", { url: `${local}?sslmode=require` }, "require"],
   ["local with verify-full verifies", { url: `${local}?sslmode=verify-full` }, verified],
-  ["remote, no CA: encrypted, not verified (warned)", { url: remote }, "require"],
-  [
-    "remote sslmode=require, no CA: encrypted (warned)",
-    { url: `${remote}?sslmode=require` },
-    "require",
-  ],
+  ["remote, no CA: verified on Node's roots", { url: remote }, verified],
+  ["remote sslmode=require, no CA: still verified", { url: `${remote}?sslmode=require` }, verified],
   [
     "remote verify-ca: the host name is checked too",
     { url: `${remote}?sslmode=verify-ca` },
@@ -103,13 +99,7 @@ for (const [name, input, start] of refused) {
   });
 }
 
-test("an unverified remote plan always comes with a warning; verified and local ones never do", () => {
-  for (const input of [{ url: remote }, { url: `${remote}?sslmode=require` }]) {
-    const plan = tlsPlan(input);
-
-    assert.ok(plan.ok && plan.warning?.includes("DATABASE_CA_CERT"));
-  }
-
+test("the insecure switch always comes with a warning; verified and local plans never do", () => {
   for (const input of [
     { url: remote, insecure: "true" },
     { url: `${remote}?sslmode=disable`, insecure: "true" },
@@ -120,6 +110,7 @@ test("an unverified remote plan always comes with a warning; verified and local 
   }
 
   for (const input of [
+    { url: remote },
     { url: `${remote}?sslmode=verify-full` },
     { url: local },
     { url: remote, ca: caPem },
