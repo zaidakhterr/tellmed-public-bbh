@@ -118,3 +118,11 @@ test("the largest body the pins editor sends stays under the limit", () => {
 
   assert.ok(new TextEncoder().encode(JSON.stringify({ pins, strokes })).length < maxBodyBytes / 2);
 });
+
+test("API answers are never stored by the browser, refusals included", async () => {
+  const health = await app.request("/api/health");
+  const signedOut = await app.request("/api/patient/me");
+
+  assert.equal(health.headers.get("cache-control"), "no-store");
+  assert.equal(signedOut.headers.get("cache-control"), "no-store");
+});

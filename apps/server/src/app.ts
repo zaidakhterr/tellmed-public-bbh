@@ -39,6 +39,12 @@ export const app = new Hono()
     await next();
 
     for (const [name, value] of sent) c.header(name, value);
+
+    // Patient and clinic data is never kept in a browser's cache (Back after Sign out). A route
+    // that names its own (the streamed turn's `no-transform`) keeps it.
+    if (c.req.path.startsWith("/api/") && !c.res.headers.has("Cache-Control")) {
+      c.header("Cache-Control", "no-store");
+    }
   })
   // Requests another site's page starts are refused (guard/crossSite.ts), then the limits per
   // address (guard/rateLimit.ts, by method and path). Both before any route, so a refusal costs
