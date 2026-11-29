@@ -39,7 +39,7 @@ Body pictures drawn from BodyParts3D, © The Database Center for Life Science, l
   since when, how it feels, how strong, what helps, other symptoms, medicines, allergies, then
   name, date of birth, height and weight), in English or German. Replies stream onto the screen.
   By voice, the patient can pause, keep talking or interrupt.
-- **A body picture.** The patient drops pins or draws on the front or back of a body diagram,
+- **A body picture.** The patient taps to drop pins on the front or back of a body diagram,
   with a skeleton and a muscle view. It opens zoomed on the place the patient named, and the
   clinic sees which named structure lies under each mark, as a location and never as a finding.
 - **Booking.** The patient picks from free slots of doctors with the right specialty and can ask

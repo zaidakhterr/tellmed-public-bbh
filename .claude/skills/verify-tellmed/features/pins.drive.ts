@@ -1,6 +1,8 @@
-// Body pins: tap the body picture to drop a pin, draw a circle with the pen, both are saved
-// (intake_pins, intake_strokes) and come back after a reload; staff of the clinic see them
-// read-only, zoomed on the marks with the region named, and cannot change them.
+// Body pins: a tap on the body picture drops a pin that is saved (intake_pins) and comes back
+// after a reload; there is no pen, no tool switch and no Undo, and a one-finger drag saves
+// nothing. A line an intake already has (intake_strokes) still shows, to the patient and to
+// staff, who see the marks read-only, zoomed, with the region named, and cannot change them.
+// Clear empties the side, lines included.
 import type { DriveContext } from "../lib/browser.ts";
 
 /** A point 0 to 1 on the body frame, in page pixels, read from the picture's own stage SVG. */
@@ -24,6 +26,43 @@ async function onScreen(ctx: DriveContext, intakeId: string, x: number, y: numbe
     },
     [x, y],
   );
+}
+
+/** One finger dragged across the picture, through the browser's own touch events. */
+async function drag(
+  ctx: DriveContext,
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+) {
+  const cdp = await ctx.context.newCDPSession(ctx.page);
+  const at = (share: number) => [
+    { x: from.x + (to.x - from.x) * share, y: from.y + (to.y - from.y) * share, id: 1 },
+  ];
+
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: at(0) });
+
+  for (let step = 1; step <= 16; step += 1) {
+    await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: at(step / 16) });
+  }
+
+  await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await cdp.detach();
+}
+
+/** A circle round the patient's right knee (on the viewer's left from the front), 0 to 1. */
+function kneeCircle(): [number, number][] {
+  const points: [number, number][] = [];
+
+  for (let step = 0; step <= 24; step += 1) {
+    const angle = (step / 24) * Math.PI * 2;
+
+    points.push([
+      Math.round((0.4 + Math.cos(angle) * 0.07) * 10000) / 10000,
+      Math.round((0.735 + Math.sin(angle) * 0.05) * 10000) / 10000,
+    ]);
+  }
+
+  return points;
 }
 
 export default async function pins(ctx: DriveContext) {
@@ -70,67 +109,121 @@ export default async function pins(ctx: DriveContext) {
     ctx.expect(rows.length === before + 1, "one more intake_pins row");
   });
 
-  const strokesBefore = Number((await section.getAttribute("data-stroke-count")) ?? "0");
+  await ctx.step("tapping is the only tool: no pen, no switch, no Undo; Clear stays", async () => {
+    const gone = await section
+      .getByRole("button", { name: /^(Draw|Zeichnen|Pin|Punkt|Undo|Rückgängig)$/ })
+      .count();
+    const clear = await section
+      .getByRole("button", { name: /^(Clear this side|Diese Seite leeren)$/ })
+      .count();
+    const zoomIn = await section.getByRole("button", { name: /^(Zoom in|Vergrößern)$/ }).count();
 
-  await ctx.step("the pen (the default tool) draws a circle round the right knee", async () => {
-    ctx.expect((await section.getAttribute("data-tool")) === "draw", "the pen is the default");
-
-    // The patient's right knee is on the viewer's left from the front.
-    const points = [];
-
-    for (let step = 0; step <= 24; step += 1) {
-      const angle = (step / 24) * Math.PI * 2;
-
-      points.push(
-        await onScreen(ctx, intakeId, 0.4 + Math.cos(angle) * 0.07, 0.735 + Math.sin(angle) * 0.05),
-      );
-    }
-
-    const [first, ...rest] = points;
-
-    if (!first) throw new Error("no points");
-    await page.mouse.move(first.x, first.y);
-    await page.mouse.down();
-
-    for (const point of rest) await page.mouse.move(point.x, point.y, { steps: 2 });
-
-    await page.mouse.up();
-    await page
-      .locator(
-        `section[data-intake="${intakeId}"][data-stroke-count="${strokesBefore + 1}"][data-pins-state="saved"]`,
-      )
-      .waitFor({ timeout: 10_000 });
-    await ctx.shot("drawn");
-
-    const rows = await ctx.query<{ view: string; points: [number, number][] }>(
-      "select view, points from intake_strokes where intake_id = $1 order by created_at",
-      intakeId,
-    );
-    const last = rows.at(-1);
-
-    ctx.record(
-      "strokeRows",
-      rows.map((row) => ({ view: row.view, points: row.points.length })),
-    );
-    ctx.expect(rows.length === strokesBefore + 1, "one more intake_strokes row");
-    ctx.expect(
-      Boolean(last && last.view === "front" && last.points.length >= 4 && last.points.length <= 60),
-      "the stroke is stored on the front, simplified to a few dozen points",
-    );
-    ctx.expect(
-      (await section.getAttribute("data-pin-count")) === String(before + 1),
-      "drawing dropped no pin",
-    );
+    ctx.record("toolButtons", { gone, clear, zoomIn });
+    ctx.expect(gone === 0, "no Draw, Pin or Undo button");
+    ctx.expect(clear === 1 && zoomIn === 1, "Clear and the zoom buttons are there");
+    ctx.expect((await section.getAttribute("data-tool")) === null, "no tool state on the picture");
   });
 
-  await ctx.step("the pin and the line are back after a reload", async () => {
+  const marks = async () => ({
+    pins: Number((await section.getAttribute("data-pin-count")) ?? "-1"),
+    strokes: Number((await section.getAttribute("data-stroke-count")) ?? "-1"),
+    pinRows: (
+      await ctx.query<{ n: number }>(
+        "select count(*)::int as n from intake_pins where intake_id = $1",
+        intakeId,
+      )
+    )[0]?.n,
+    strokeRows: (
+      await ctx.query<{ n: number }>(
+        "select count(*)::int as n from intake_strokes where intake_id = $1",
+        intakeId,
+      )
+    )[0]?.n,
+  });
+  const placed = () =>
+    pinsBox
+      .locator(":scope > div")
+      .first()
+      .evaluate((el: HTMLElement) => el.style.transform);
+
+  await ctx.step("a one-finger drag across the picture stores no line and no pin", async () => {
+    if (Number(await section.getAttribute("data-zoom")) > 1.01) {
+      await section.getByRole("button", { name: /^(Whole body|Ganzer Körper)$/ }).click();
+      await page.locator(`section[data-intake="${intakeId}"][data-zoom="1.00"]`).waitFor();
+    }
+
+    const box = await pinsBox.boundingBox();
+
+    if (!box) throw new Error("the body picture has no box");
+
+    const before = await marks();
+    const scrolled = await page.evaluate(() => window.scrollY);
+
+    await drag(
+      ctx,
+      { x: box.x + box.width * 0.25, y: box.y + box.height * 0.45 },
+      { x: box.x + box.width * 0.75, y: box.y + box.height * 0.6 },
+    );
+    await page.waitForTimeout(1_200);
+
+    const after = await marks();
+
+    ctx.record("dragWhole", { before, after });
+    ctx.expect(
+      JSON.stringify(before) === JSON.stringify(after),
+      "the drag at whole-body size changed no count and no row",
+    );
+    ctx.expect((await page.evaluate(() => window.scrollY)) === scrolled, "the page did not scroll");
+  });
+
+  await ctx.step("zoomed in, a one-finger drag pans the picture and stores nothing", async () => {
+    await section.getByRole("button", { name: /^(Zoom in|Vergrößern)$/ }).click();
+    await page.waitForTimeout(800);
+
+    const box = await pinsBox.boundingBox();
+
+    if (!box) throw new Error("the body picture has no box");
+
+    const before = await marks();
+    const from = await placed();
+
+    await drag(
+      ctx,
+      { x: box.x + box.width * 0.3, y: box.y + box.height * 0.4 },
+      { x: box.x + box.width * 0.7, y: box.y + box.height * 0.6 },
+    );
+    await page.waitForTimeout(1_200);
+
+    const after = await marks();
+    const to = await placed();
+
+    ctx.record("dragZoomed", { before, after, from, to });
+    ctx.expect(Number(await section.getAttribute("data-zoom")) > 1, "the picture is zoomed");
+    ctx.expect(from !== to, "the drag moved the zoomed picture");
+    ctx.expect(
+      JSON.stringify(before) === JSON.stringify(after),
+      "the zoomed drag changed no count and no row",
+    );
+    await ctx.shot("dragged");
+  });
+
+  await ctx.step("a line the intake already has is shown after a reload", async () => {
+    // Nothing in the editor draws any more: an older line comes in through the API.
+    const saved = await ctx.api(`/api/pins/${intakeId}`);
+    const body = saved.body as { pins: unknown[]; strokes: unknown[] };
+    const put = await ctx.api(`/api/pins/${intakeId}`, "PUT", {
+      pins: body.pins,
+      strokes: [...body.strokes, { view: "front", points: kneeCircle() }],
+    });
+
+    ctx.expect(put.status === 200, "the server still takes strokes (200)");
     await page.reload();
     await page
       .locator(
-        `section[data-intake="${intakeId}"][data-pin-count="${before + 1}"][data-stroke-count="${strokesBefore + 1}"]`,
+        `section[data-intake="${intakeId}"][data-pin-count="${before + 1}"][data-stroke-count="${body.strokes.length + 1}"]`,
       )
       .waitFor({ timeout: 10_000 });
-    ctx.expect((await section.locator("path[data-stroke]").count()) >= 1, "the line is drawn");
+    await page.locator(`section[data-intake="${intakeId}"] path[data-stroke]`).first().waitFor();
     await ctx.shot("reloaded");
   });
 
@@ -149,6 +242,7 @@ export default async function pins(ctx: DriveContext) {
     await ctx.go(`/dev/pins?intake=${intakeId}&readOnly=1`);
     await page.locator("[data-pin]").first().waitFor({ timeout: 10_000 });
     await page.locator("path[data-stroke]").first().waitFor({ timeout: 10_000 });
+    await page.locator("[data-under-line]").first().waitFor({ timeout: 10_000 });
 
     const region = await page.locator("[data-marked-region]").getAttribute("data-marked-region");
 
@@ -158,5 +252,35 @@ export default async function pins(ctx: DriveContext) {
     ctx.expect(Boolean(region), "the read-only view names the marked region");
     ctx.expect(Number(await section.getAttribute("data-zoom")) > 1, "it opens zoomed on the marks");
     await ctx.shot("read-only");
+  });
+
+  await ctx.step("Clear empties the side, the old line with the pins", async () => {
+    await ctx.context.clearCookies();
+    await ctx.signInPatient("Sara Yilmaz");
+    await ctx.go(`/dev/pins?intake=${intakeId}`);
+    await page.locator(`section[data-intake="${intakeId}"][data-pins-state="ready"]`).waitFor();
+
+    if ((await section.getAttribute("data-view")) !== "front") {
+      await section.getByRole("button", { name: /^(Front|Vorne)/ }).click();
+    }
+
+    await section.getByRole("button", { name: /^(Clear this side|Diese Seite leeren)$/ }).click();
+    await page
+      .locator(`section[data-intake="${intakeId}"][data-pins-state="saved"]`)
+      .waitFor({ timeout: 10_000 });
+
+    const rows = await ctx.query<{ pins: number; strokes: number }>(
+      `select (select count(*)::int from intake_pins where intake_id = $1 and view = 'front') as pins,
+              (select count(*)::int from intake_strokes where intake_id = $1 and view = 'front') as strokes`,
+      intakeId,
+    );
+
+    ctx.record("afterClear", rows[0]);
+    ctx.expect(rows[0]?.pins === 0 && rows[0]?.strokes === 0, "no front pin or line is left");
+    ctx.expect(
+      (await section.locator("path[data-stroke]").count()) === 0,
+      "no line is drawn on the front",
+    );
+    await ctx.shot("cleared");
   });
 }

@@ -1,21 +1,26 @@
 # Body pins
 
-The body picture (front and back, muscles and skeleton) where the patient draws with a pen (the
-default tool) or taps to drop a pin, and taps a pin to remove it. Undo takes back the last line on
-that side, Clear empties the side. Pins save to `intake_pins` and lines to `intake_strokes` by
-themselves; the clinic sees both read-only, zoomed on the marks, with the region named.
+The body picture (front and back, muscles and skeleton) where the patient taps to drop a pin and
+taps a pin to remove it. Tapping is the only tool: no pen, no tool switch, no Undo. Clear empties
+the side. A one-finger drag never drops a pin and never draws; on a zoomed picture it pans. Pins
+save to `intake_pins` by themselves. A line in `intake_strokes` (from before the picture was
+tap-only) is still shown, cleared with its side, and seen by the clinic. The clinic sees the marks
+read-only, zoomed on them, with the region named.
 
 ## Sub-features
 
 - `pin-drop` a tap on the picture adds a pin and saves it (`data-pins-state="saved"`).
 - `pin-row` an `intake_pins` row with view, x, y, the part id and layer.
-- `stroke-draw` a drag with the pen saves a line (`data-stroke-count` grows, state `saved`) and
-  drops no pin.
-- `stroke-row` an `intake_strokes` row with the view and a few dozen [x, y] points (0 to 1).
-- `pin-reload` the pins and lines come back after a reload.
-- `pin-staff` staff of the clinic read the pins (200) and cannot change them (`PUT` 403).
+- `tap-only` no Draw, Pin or Undo button; Clear and the zoom buttons are there.
+- `drag-nothing` a one-finger drag, at whole-body size and zoomed in, changes no count and no
+  row in `intake_pins` or `intake_strokes`; zoomed in, it pans the picture.
+- `old-line` a line the intake already has (put through the API) shows after a reload
+  (`path[data-stroke]`).
+- `pin-staff` staff of the clinic read the pins (200) and cannot change them (`PUT` 403); the
+  read-only view lists the line under the marks (`[data-under-line]`).
 - `marked-region` the read-only view opens zoomed (`data-zoom` above 1) and names the region
   (`data-marked-region`).
+- `clear` Clear on the front empties its pins and lines (rows and picture).
 
 ## How to get to it (user POV)
 
@@ -29,22 +34,26 @@ Preconditions: a ready run; the seed's open intake (`ctx.run.openIntakeId`, Sara
 - **Open.** `ctx.signInPatient("Sara Yilmaz")`, `/dev/pins?intake=<id>`. Shot `empty`.
 - **Tap.** Tap the front of the knee; `data-pin-count` grows by one and the state is `saved`. Shot
   `pinned`. One more `intake_pins` row.
-- **Draw.** `data-tool` is `draw`; `page.mouse` drags a circle round the right knee (frame
-  points turned into page pixels through `svg[data-stage]`); `data-stroke-count` grows by one, the
-  state is `saved`, the pin count is unchanged. Shot `drawn`. One more `intake_strokes` row.
-- **Reload.** Same pin and stroke counts after a reload, a `path[data-stroke]` drawn. Shot
-  `reloaded`.
+- **Tap only.** No button named Draw, Pin or Undo (either language); Clear and Zoom in present;
+  no `data-tool` on the section.
+- **Drag.** "Whole body" if zoomed, then one finger (CDP touch events) dragged across the
+  picture: pin and stroke counts and both tables' rows unchanged, the page not scrolled. Then Zoom
+  in and drag again: the picture's transform moved, nothing stored. Shot `dragged`.
+- **Old line.** A circle round the right knee is added through `PUT /api/pins` (the editor can't
+  draw); after a reload the counts match and a `path[data-stroke]` is drawn. Shot `reloaded`.
 - **Staff.** Clear cookies, `ctx.signInStaff()`; `GET /api/pins/<id>` 200, `PUT` 403; the
-  read-only page shows the pin and the line, zoomed, with `data-marked-region`. Shot `read-only`.
+  read-only page shows the pin and the line, zoomed, with `data-marked-region` and a
+  `[data-under-line]` entry. Shot `read-only`.
+- **Clear.** Back as Sara on the front, Clear: no front row in `intake_pins` or `intake_strokes`,
+  no line drawn. Shot `cleared`.
 
 ## Gotchas
 
-- Each run adds a pin and a line to Sara's intake; the drive compares with the counts it found,
-  and taps a new spot per run (a tap on an earlier pin would remove it), so it repeats.
-- Playwright's touchscreen only taps, so the line is drawn with the mouse; pointer events are
-  the same code path.
-- The in-intake sheet is driven by [intake](./intake.md) and [journey](./journey.md); the zoom
-  on the named place and "Whole body" by [body-focus](./body-focus.md).
-- Not driven: Undo, Clear, the back view, the muscles/skeleton switch, the Pin tool button, the
-  zoom buttons and two-finger zoom. They exist (`BodyPins.tsx`); check them by hand on
-  `/dev/pins?intake=<id>` after changing them.
+- The drive ends with Clear on the front, so Sara's open intake is left without front marks for
+  the next drive; it compares with the counts it found and taps a new spot per run.
+- The sheet in the intake is driven by [intake](./intake.md), [touch](./touch.md) and
+  [journey](./journey.md); the zoom on the named place and "Whole body" by
+  [body-focus](./body-focus.md).
+- Not driven: the back view, the muscles/skeleton switch, Zoom out and two-finger zoom (the
+  pinch is in [atlas-v2](./atlas-v2.md)). Check them by hand on `/dev/pins?intake=<id>` after
+  changing them.

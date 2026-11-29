@@ -10,6 +10,8 @@ text twice as large nothing is cut off or pushed off the screen. Toasts follow t
 
 - `slide` `[data-slot="sheet-content"]` transitions `translate` (and opacity) over
   `--duration-sheet`, so it is seen on its way up; it leaves in `--duration-sheet-out`.
+- `picture-drag` one finger dragged across the body picture in the sheet stores no pin and no
+  line (rows and counts stay 0), there is no Draw, Pin or Undo button, and the sheet stays put.
 - `handle` `[data-slot="sheet-handle"]` on a bottom sheet: a 60 px drag moves the sheet 60 px and
   lets it snap back; a 300 px drag closes it, which counts as × (no mark: `body-skipped`, the agent
   asks once more, `facts.body_map` is `reasked`).
@@ -30,6 +32,9 @@ Preconditions: a ready run and a Gemini key (two or three live turns until the b
 asked for). A new patient per run, so it repeats; `--lang de` for German.
 
 - **Open.** `startAsNewPatient(ctx)`, typed answers until the sheet shows. Shot `sheet-open`.
+- **Picture drag.** One finger (CDP touch events) across the middle of the picture: no
+  `intake_pins` or `intake_strokes` row, both counts 0, no tool buttons, the sheet's top unchanged
+  (`pictureDrag`).
 - **Short drag.** Mouse down on the handle, 60 px down in steps, up: the sheet's top was 60 px
   lower while held and is back afterwards (`state.json` `shortDrag`).
 - **Long drag.** 300 px down and up: the sheet is gone, the agent's re-ask arrives, and the intake's

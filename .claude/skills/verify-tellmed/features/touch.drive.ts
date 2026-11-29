@@ -1,5 +1,5 @@
-// Touch and motion on the patient's screens: the body picture's sheet slides up from the bottom
-// and can be dragged shut by its handle, a press eases, large text cuts nothing off, and a toast
+// Touch and motion on the patient's screens: the body picture's sheet slides up from the bottom,
+// a finger dragged across its picture marks nothing, it can be dragged shut by its handle, a press eases, large text cuts nothing off, and a toast
 // follows the app's theme and font.
 import type { DriveContext } from "../lib/browser.ts";
 import { agentCount, copy, lang, replied, startAsNewPatient, typeTurn } from "../lib/patient.ts";
@@ -44,6 +44,65 @@ export default async function touch(ctx: DriveContext) {
     await page.waitForTimeout(700);
     await ctx.shot("sheet-open");
   });
+
+  await ctx.step(
+    "a finger dragged across the picture marks nothing; tapping is the only tool",
+    async () => {
+      const pictureBox = sheet.locator("[data-pins-box]");
+      const marks = sheet.locator("section[data-intake]");
+
+      await page.locator('section[data-intake][data-pins-state="ready"]').waitFor();
+
+      const box = await pictureBox.boundingBox();
+
+      if (!box) throw new Error("the body picture has no box");
+
+      const sheetTop = await top();
+      const cdp = await ctx.context.newCDPSession(page);
+      const finger = (share: number) => [
+        { x: box.x + box.width * (0.25 + 0.5 * share), y: box.y + box.height * 0.5, id: 1 },
+      ];
+
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: finger(0) });
+
+      for (let step = 1; step <= 16; step += 1) {
+        await cdp.send("Input.dispatchTouchEvent", {
+          type: "touchMove",
+          touchPoints: finger(step / 16),
+        });
+      }
+
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await cdp.detach();
+      await page.waitForTimeout(1_200);
+
+      const [rows] = await ctx.query<{ pins: number; strokes: number }>(
+        `select (select count(*)::int from intake_pins where intake_id = $1) as pins,
+              (select count(*)::int from intake_strokes where intake_id = $1) as strokes`,
+        intakeId,
+      );
+      const tools = await sheet
+        .getByRole("button", { name: /^(Draw|Zeichnen|Pin|Punkt|Undo|Rückgängig)$/ })
+        .count();
+
+      ctx.record("pictureDrag", {
+        rows,
+        tools,
+        pinCount: await marks.getAttribute("data-pin-count"),
+        strokeCount: await marks.getAttribute("data-stroke-count"),
+        sheetTop,
+        after: await top(),
+      });
+      ctx.expect(rows?.pins === 0 && rows?.strokes === 0, "no pin and no line stored");
+      ctx.expect(
+        (await marks.getAttribute("data-pin-count")) === "0" &&
+          (await marks.getAttribute("data-stroke-count")) === "0",
+        "no pin and no line on the picture",
+      );
+      ctx.expect(tools === 0, "no Draw, Pin or Undo button");
+      ctx.expect((await top()) === sheetTop, "the sheet stayed where it was");
+    },
+  );
 
   // The handle's middle, and the sheet's resting place.
   const grip = await handle.boundingBox();
