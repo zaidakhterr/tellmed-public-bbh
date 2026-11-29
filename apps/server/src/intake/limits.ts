@@ -29,8 +29,8 @@ export function refuseTurn({ text, continues, patientTurns }: TurnSize): LimitRe
 
   if (length > intakeLimits.turnChars) return "too_long";
 
-  // A continued turn adds no row, so only a new one counts against the cap.
-  if (continues === undefined && patientTurns >= intakeLimits.patientTurns) return "turn_limit";
+  // At the cap a continued turn is refused too: it would still run the model.
+  if (patientTurns >= intakeLimits.patientTurns) return "turn_limit";
 
   return undefined;
 }

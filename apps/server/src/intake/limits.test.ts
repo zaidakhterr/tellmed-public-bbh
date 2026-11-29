@@ -17,10 +17,11 @@ test("a turn over 2,000 characters is too long, a continued one counted whole", 
   assert.equal(refuseTurn({ text: words(1000), continues: 1000, patientTurns: 5 }), "too_long");
 });
 
-test("the 121st patient turn is refused; continuing the 120th adds no turn", () => {
+test("the 121st patient turn is refused, and so is continuing the 120th (no model call at the cap)", () => {
   assert.equal(refuseTurn({ text: "yes", patientTurns: 119 }), undefined);
+  assert.equal(refuseTurn({ text: "and more", continues: 10, patientTurns: 119 }), undefined);
   assert.equal(refuseTurn({ text: "yes", patientTurns: 120 }), "turn_limit");
-  assert.equal(refuseTurn({ text: "and more", continues: 10, patientTurns: 120 }), undefined);
+  assert.equal(refuseTurn({ text: "and more", continues: 10, patientTurns: 120 }), "turn_limit");
 });
 
 test("both refusals are worded in English and German", () => {
