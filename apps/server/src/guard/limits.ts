@@ -60,6 +60,8 @@ export function tooMany(c: Context, rule: string, retryAfterSeconds: number) {
   return c.json({ error: "too many requests, try again later", code: "rate_limited" }, 429);
 }
 
+type TooMany = ReturnType<typeof tooMany>;
+
 /** Counts one request against `rule` for `key`; a 429 answer when it is over the limit. */
 export function overLimit(c: Context, rule: keyof typeof rateLimits, key: string) {
   if (!limitsOn(process.env.RATE_LIMITS)) return undefined;
@@ -69,22 +71,33 @@ export function overLimit(c: Context, rule: keyof typeof rateLimits, key: string
   return verdict.ok ? undefined : tooMany(c, rule, verdict.retryAfterSeconds);
 }
 
+/** The longest email address (RFC 5321's path limit); a longer one is cut in a limiter key. */
+export const maxEmailLength = 254;
+
 /**
- * Failed staff logins per address and email (password guessing). `check` before the password
- * is verified, `fail` after a wrong one; a right password costs nothing here, so a venue full of
- * people signing in to the same demo account is not held back.
+ * Failed staff logins per address and email (password guessing). `begin` counts the attempt
+ * before the password is verified (so many requests at once can't all pass the check) and
+ * answers 429 when the key is over its limit; `succeeded` gives the attempt back, so a right
+ * password costs nothing and a venue full of people signing in to the same demo account is not
+ * held back. `begin` answers the time the attempt was counted at, for `succeeded`.
  */
 export const loginFailures = {
-  key: (c: Context, email: string) => `${addressOf(c)} ${email.trim().toLowerCase()}`,
-  check(c: Context, email: string) {
-    if (!limitsOn(process.env.RATE_LIMITS)) return undefined;
+  key: (c: Context, email: string) =>
+    `${addressOf(c)} ${email.trim().toLowerCase().slice(0, maxEmailLength)}`,
+  begin(c: Context, email: string): { refused: TooMany } | { at: number | undefined } {
+    if (!limitsOn(process.env.RATE_LIMITS)) return { at: undefined };
 
-    const verdict = limiter("staffLoginFailures").blocked(loginFailures.key(c, email), Date.now());
+    const at = Date.now();
+    const verdict = limiter("staffLoginFailures").take(loginFailures.key(c, email), at);
 
-    return verdict.ok ? undefined : tooMany(c, "staffLoginFailures", verdict.retryAfterSeconds);
+    if (!verdict.ok) {
+      return { refused: tooMany(c, "staffLoginFailures", verdict.retryAfterSeconds) };
+    }
+
+    return { at };
   },
-  fail(c: Context, email: string) {
-    limiter("staffLoginFailures").hit(loginFailures.key(c, email), Date.now());
+  succeeded(c: Context, email: string, at: number | undefined) {
+    if (at !== undefined) limiter("staffLoginFailures").release(loginFailures.key(c, email), at);
   },
 };
 

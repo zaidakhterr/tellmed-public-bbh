@@ -75,6 +75,25 @@ export async function verifyPassword(password: string, stored: string): Promise<
   return timingSafeEqual(actual, expected);
 }
 
+/** A hash no password matches in practice, made on first use: the work an unknown email costs. */
+let dummyHash: Promise<string> | undefined;
+
+/**
+ * A staff login's password check. With no account for the email it still runs one scrypt
+ * verification against a dummy hash, so a known and an unknown email take the same work and a
+ * stopwatch can't tell which addresses have accounts. True only for an account's right password.
+ */
+export async function checkStaffPassword(
+  password: string,
+  stored: string | undefined,
+): Promise<boolean> {
+  dummyHash ??= hashPassword(randomBytes(32).toString("base64url"));
+
+  const right = await verifyPassword(password, stored ?? (await dummyHash));
+
+  return right && stored !== undefined;
+}
+
 /** A sign-in link token for this patient, good for `minutes` (30 for a texted link). */
 export async function createPatientLink(
   patientId: string,
