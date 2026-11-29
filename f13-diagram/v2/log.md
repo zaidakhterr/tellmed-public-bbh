@@ -2,7 +2,7 @@
 
 v2 made no F13 request of its own. Its drawings were requested outside this repo on 28 Nov 2026,
 from BodyParts3D renders, and stitched there into one atlas folder; the importer read that folder's
-`manifest.json` (130 figures) and its six stitched SVGs. The requests themselves are logged with the atlas, not here.
+`manifest.json` (130 figures) and its six stitched SVGs. The requests themselves are logged in `../pipeline/requests/`.
 
 | Date       | Request (options)                                                                                         | Engine | Time | Named parts                     | Kept or dropped, and why                                                                                                                                                                                                                                                           |
 | ---------- | --------------------------------------------------------------------------------------------------------- | ------ | ---- | ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

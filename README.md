@@ -105,6 +105,27 @@ clinic reads under each mark all come from the part names inside those drawings.
    | Muscles (visible) |            178 of 213 | 157 of 168 |
    | Organs            |            141 of 160 | 108 of 149 |
 
+   ![The atlas playground zooming from the whole skeleton into the right hand, where every bone is named](docs/img/atlas-playground.gif)
+
+### The requests
+
+The F13 requests are logged in the repository. v1's 51 are in `f13-diagram/v1/log.md`. The atlas
+(v2 and the playground) took 870 more, on 28 Nov from 20:12 to 01:26 Berlin time, logged one JSON
+line each in [f13-diagram/pipeline/requests/](f13-diagram/pipeline/requests/): the time, the
+words sent, the reference picture's name, the status, the seconds and the size of the answer.
+
+| Pass                              | Requests | Drawings back | Mean time |
+| --------------------------------- | -------: | ------------: | --------: |
+| Exploring (outline, knee, hand)   |       50 |            48 |     8.0 s |
+| First pass, skeleton and muscles  |      198 |           193 |     7.0 s |
+| Skeleton, smaller tiles           |       66 |            65 |     6.1 s |
+| Muscles, separated sets and depth |      303 |           277 |    15.5 s |
+| Organs and vessels                |      253 |           233 |    19.4 s |
+| **All**                           |  **870** |       **816** |    13.4 s |
+
+826 of the 870 carried a reference picture. 54 attempts failed (52 with a 502, 2 with a 429),
+over 22 figures: 12 of those came back on a later try, 10 never did. With v1 that is 921 requests.
+
 ### How a drawing is made and checked
 
 ```mermaid
@@ -177,6 +198,7 @@ Body pictures drawn from BodyParts3D, © The Database Center for Life Science, l
 | `f13-diagram/v1/`                 | The textbook layers, one prompt file each, and the log of every request  |
 | `f13-diagram/v2/`                 | The body picture the app shows, its import record and how it was checked |
 | `f13-diagram/pipeline/`           | The scripts that rendered, requested, checked and stitched the atlas     |
+| `f13-diagram/pipeline/requests/`  | The log of the atlas's 870 F13 requests, one JSON line each              |
 | `f13-diagram/playground/`         | The atlas viewer and its data, with the dataset credit                   |
 
 ## Setup from a fresh clone
