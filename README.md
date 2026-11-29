@@ -17,8 +17,8 @@ medical advice, and it has not been assessed for clinical use or data-protection
 
 The demo clinic "Lindenpark Clinic", its doctors and staff, and the patients and reports it
 starts with are fictional. Anyone can open the demo and add to it, and anyone can read what was
-added, so please enter nothing real: use a made-up phone number and made-up symptoms. The sign-in link is shown on the screen, so no real phone is
-needed.
+added, so please enter nothing real: use made-up symptoms and names. The sign-in link is texted to the number entered; a server
+without SMS keys, or with `SIGNIN_LINK_ON_SCREEN=true`, shows it on the screen instead.
 
 ## What works today
 
@@ -33,8 +33,8 @@ needed.
 Body pictures drawn from BodyParts3D, © The Database Center for Life Science, licensed under
 [CC Attribution 4.0 International](https://creativecommons.org/licenses/by/4.0/).
 
-- **Sign-in by phone number.** The patient enters a phone number and follows a link. The link is
-  shown on the screen, and also texted when Vonage keys are set.
+- **Sign-in by phone number.** The patient enters a phone number and follows a link. With Vonage
+  keys the link is texted and not shown; without them it is shown on the screen.
 - **A spoken or typed intake.** Tilda asks one question at a time in a fixed order (what, where,
   since when, how it feels, how strong, what helps, other symptoms, medicines, allergies, then
   name, date of birth, height and weight), in English or German. Replies stream onto the screen.
@@ -85,7 +85,7 @@ its key reports "not configured" and only its own feature is off.
 | `GEMINI_API_KEY`                      | The conversation and the report ([Google AI Studio](https://aistudio.google.com/apikey)). Without it the seeded demo data and the clinic portal still work. |
 | `GRADIUM_API_KEY`                     | Voice. Without it the microphone button is disabled and the patient types.                                                                                  |
 | `DEMO_ACCOUNTS=true`                  | The Demo button on the clinic pages: sign in as any account of the demo clinic with no password. Leave it off outside a demo.                               |
-| `VONAGE_API_KEY`, `VONAGE_API_SECRET` | Texting the sign-in link. Without them the link is shown on the screen.                                                                                     |
+| `VONAGE_API_KEY`, `VONAGE_API_SECRET` | Texting the sign-in link. Without them the link is shown on the screen (with them too when `SIGNIN_LINK_ON_SCREEN=true`).                                   |
 | `AIKIDO_BLOCK=true` or `AIKIDO_TOKEN` | Turns on the Aikido Zen runtime firewall.                                                                                                                   |
 | `ESPRESSO_API_KEY`                    | Only for drawing new body diagrams (`pnpm diagram`). The app itself reads the saved SVG files.                                                              |
 | `DB_SCHEMA`                           | The Postgres schema the tables go in. Default `public`; set another name to keep a second copy apart in the same database.                                  |
@@ -191,7 +191,7 @@ commands, and an untested Cloud Run variant.
 | Vercel AI SDK (`ai`, `@ai-sdk/google`) | The model-agnostic layer every Gemini call goes through: text, objects, streamed partial objects                                                                        | `packages/partners/src/llm/`                                                                              |
 | Gradium                                | Realtime speech-to-text and text-to-speech; the browser talks to it with a short-lived token from the server                                                            | `packages/partners/src/gradium/`, `apps/server/src/routes/voice.ts`, `apps/web/src/voice/`                |
 | ClickHouse (managed Postgres)          | All of the app's data                                                                                                                                                   | `packages/partners/src/postgres/`, `apps/server/src/db/`                                                  |
-| Vonage                                 | Texts the sign-in link, capped per number and per hour. Written but never run against the live service                                                                  | `packages/partners/src/vonage/`, `apps/server/src/routes/patient.ts`, `apps/server/src/patient/smsCap.ts` |
+| Vonage                                 | Texts the sign-in link, capped per number and per hour. A text from the live demo reached a real phone; delivery reports are not read                                   | `packages/partners/src/vonage/`, `apps/server/src/routes/patient.ts`, `apps/server/src/patient/smsCap.ts` |
 | Aikido Zen                             | Runtime firewall inside the Node process, loaded before the server starts                                                                                               | start scripts in `apps/server/package.json`, `Dockerfile`                                                 |
 | F13 Espresso                           | Drew the body diagram: SVG layers from text prompts (v1) and, for the version shown, from renders of a 3D anatomy dataset, tile by tile. The results are saved as files | `packages/partners/src/espresso/`, `scripts/diagram.ts`, `scripts/diagram-import.ts`, `f13-diagram/`      |
 
@@ -266,10 +266,12 @@ scripts that drew and checked it, with what a re-run needs, are in `f13-diagram/
   wrong or incomplete; it is meant to be read next to the transcript.
 - **The emergency check can miss.** It is a bilingual phrase list plus one yes/no model call: a
   safety net for obvious cases, not a triage system.
-- **The phone number is not yet proof of identity.** The sign-in link is returned to the browser
-  and shown on the screen, so whoever types a phone number gets that patient's session. Sending
-  the link only by SMS is the intended design; the Vonage client has never run against the live
-  service. A texted link points at `PUBLIC_ORIGIN`; in production without it no text is sent.
+- **The phone number is the only factor.** With Vonage keys the sign-in link is only texted (to
+  `PUBLIC_ORIGIN`; in production without it no text is sent), and it is a bearer token for 24
+  hours: whoever has the phone, or the text, has the session. Without keys, or with
+  `SIGNIN_LINK_ON_SCREEN=true`, the link is shown on the screen, so whoever types a phone number
+  gets that patient's session. A text from the live demo has reached a real phone, but delivery
+  reports are not read, so a text the carrier drops goes unnoticed.
 - **The database's certificate is not verified.** Connections to managed Postgres use TLS, but a
   verifying connection fails with the provider's certificate chain, so the server is not
   authenticated. [docs/security.md](docs/security.md) has this and the rest of the security review.
