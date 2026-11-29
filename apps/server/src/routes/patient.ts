@@ -64,29 +64,36 @@ async function patientForPhone(clinicId: string, phone: string, language: string
   return row.id;
 }
 
-/** The patient's newest open intake, or a new one in `language`. */
+/**
+ * The patient's newest open intake, or a new one in `language`. One transaction that locks the
+ * patient's row first, so two requests at once wait in turn and get the same intake.
+ */
 async function openIntake(clinicId: string, patientId: string, language: string): Promise<Intake> {
-  return withSql(async (sql) => {
-    const open = await sql<Intake[]>`
-      select id, status, language from intakes
-      where patient_id = ${patientId} and status = 'open'
-      order by created_at desc limit 1
-    `;
+  return withSql((sql) =>
+    sql.begin(async (tx) => {
+      await tx`select id from patients where id = ${patientId} for update`;
 
-    if (open[0]) return open[0];
+      const open = await tx<Intake[]>`
+        select id, status, language from intakes
+        where patient_id = ${patientId} and status = 'open'
+        order by created_at desc limit 1
+      `;
 
-    const created = await sql<Intake[]>`
-      insert into intakes (clinic_id, patient_id, language)
-      values (${clinicId}, ${patientId}, ${language})
-      returning id, status, language
-    `;
+      if (open[0]) return open[0];
 
-    const [row] = created;
+      const created = await tx<Intake[]>`
+        insert into intakes (clinic_id, patient_id, language)
+        values (${clinicId}, ${patientId}, ${language})
+        returning id, status, language
+      `;
 
-    if (!row) throw new Error("intake not saved");
+      const [row] = created;
 
-    return row;
-  });
+      if (!row) throw new Error("intake not saved");
+
+      return row;
+    }),
+  );
 }
 
 async function appointmentsOf(patientId: string): Promise<PastAppointment[]> {
