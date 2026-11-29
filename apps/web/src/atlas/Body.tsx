@@ -192,6 +192,24 @@ export function pinPoints(x: number, y: number) {
   return [{ x, y }, ...ring];
 }
 
+export function onBody(layerId: string, x: number, y: number) {
+  const layer = atlasLayer(layerId);
+
+  const outline = document.querySelector<SVGGeometryElement>(
+    `[data-body-layer="${CSS.escape(layerId)}"] [data-part="body"] path`,
+  );
+
+  if (!layer || !outline) return true;
+
+  const scale = layer.scale ?? 1;
+
+  return pinPoints(x, y).some((point) => {
+    const at = stagePoint(point.x, point.y);
+
+    return outline.isPointInFill(new DOMPoint(at.x * scale, at.y * scale));
+  });
+}
+
 /**
  * The named parts of a drawn layer under some points (0 to 1 on the frame), most
  * points first, the topmost drawing first on a tie. Asks the geometry the page

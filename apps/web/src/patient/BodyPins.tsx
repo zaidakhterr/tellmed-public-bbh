@@ -5,6 +5,7 @@ import {
   PlusSignIcon,
 } from "@hugeicons/core-free-icons";
 import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { Icon } from "@/components/Icon.tsx";
 import { api, failure } from "../api.ts";
 import {
@@ -13,6 +14,7 @@ import {
   bodyStage,
   bodyStageViewBox,
   framePoint,
+  onBody,
   partAt,
   partName,
   partsUnder,
@@ -56,6 +58,7 @@ const strings = defineStrings({
     under: "Under each mark on this picture (where it is, not a finding):",
     lineMark: "Line",
     nothingUnder: "no named structure",
+    offBody: "Mark a place on the body",
   },
   de: {
     label: "Körperbild",
@@ -80,6 +83,7 @@ const strings = defineStrings({
     under: "Unter jeder Markierung auf diesem Bild (nur der Ort, kein Befund):",
     lineMark: "Linie",
     nothingUnder: "keine benannte Struktur",
+    offBody: "Markieren Sie eine Stelle am Körper",
   },
 });
 
@@ -372,6 +376,10 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
   // The layer whose figure is in the page: the clinic's names are read from its geometry.
   const [drawnLayer, setDrawnLayer] = useState<string>();
   const [zoom, setZoom] = useState<Zoom>(noZoom);
+  // The zoom for listeners outside React's events (the trackpad pinch).
+  const zoomRef = useRef(zoom);
+
+  zoomRef.current = zoom;
   // Zooms the app makes (opening, buttons) glide; fingers move the picture directly.
   const [glide, setGlide] = useState(false);
   const [focused, setFocused] = useState<string>();
@@ -432,6 +440,66 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
     });
   }, [state, opening, readOnly, pins, strokes]);
 
+  // A laptop trackpad's pinch zooms the picture, not the page, round the pointer. Chrome, Edge and
+  // Firefox send it as a wheel event with ctrlKey; Safari sends its own gesture events.
+  useEffect(() => {
+    const element = box.current;
+
+    if (!element) return;
+
+    let safariBase = 1;
+
+    function zoomTo(scale: (before: number) => number, clientX: number, clientY: number) {
+      if (!element) return;
+
+      const rect = element.getBoundingClientRect();
+
+      setGlide(false);
+      setZoom((before) =>
+        clamp(
+          zoomAround(
+            before,
+            between(scale(before.scale), 1, maxZoom),
+            clientX - rect.left,
+            clientY - rect.top,
+          ),
+          rect.width,
+          rect.height,
+        ),
+      );
+    }
+
+    function wheel(event: WheelEvent) {
+      if (!event.ctrlKey) return;
+
+      event.preventDefault();
+      zoomTo((before) => before * Math.exp(-event.deltaY * 0.01), event.clientX, event.clientY);
+    }
+
+    function gestureStart(event: Event) {
+      event.preventDefault();
+      safariBase = zoomRef.current.scale;
+    }
+
+    function gestureChange(event: Event) {
+      event.preventDefault();
+
+      if (!("scale" in event && "clientX" in event && "clientY" in event)) return;
+
+      zoomTo(() => safariBase * Number(event.scale), Number(event.clientX), Number(event.clientY));
+    }
+
+    element.addEventListener("wheel", wheel, { passive: false });
+    element.addEventListener("gesturestart", gestureStart);
+    element.addEventListener("gesturechange", gestureChange);
+
+    return () => {
+      element.removeEventListener("wheel", wheel);
+      element.removeEventListener("gesturestart", gestureStart);
+      element.removeEventListener("gesturechange", gestureChange);
+    };
+  }, []);
+
   function zoomBy(factor: number) {
     const { width, height } = size();
 
@@ -481,6 +549,12 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
     const point = framePoint(stage.current, clientX, clientY);
 
     if (point.x < 0 || point.x > 1 || point.y < 0 || point.y > 1) return;
+
+    if (!onBody(layer, point.x, point.y)) {
+      toast(t.offBody, { id: "off-body" });
+
+      return;
+    }
 
     change(
       [
@@ -671,7 +745,7 @@ export function BodyPins({ intakeId, readOnly = false, onCount }: BodyPinsProps)
             <Button
               key={each}
               size="sm"
-              variant={view === each ? "secondary" : "ghost"}
+              variant={view === each ? "default" : "ghost"}
               aria-pressed={view === each}
               onClick={() => showView(each)}
             >

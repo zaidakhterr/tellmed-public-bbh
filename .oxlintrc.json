@@ -15,7 +15,8 @@
     "**/dist/**",
     "tools/oxlint/anti-slop/**",
     "apps/web/src/components/ui/**",
-    "f13-diagram/*/exploration/**"
+    "f13-diagram/*/exploration/**",
+    "f13-diagram/pipeline/as-run/**"
   ],
   "jsPlugins": [{ "name": "anti-slop", "specifier": "./tools/oxlint/anti-slop/index.ts" }],
   "rules": {

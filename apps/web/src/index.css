@@ -327,6 +327,29 @@
   mask-image: linear-gradient(to bottom, transparent, black 0.75rem);
 }
 
+/* A box that scrolls inside (clinic/ScrollBox.tsx) fades an edge over 24 px only while there is
+   more past it, so a cut line says "scroll" and the first and last lines show whole. A utility,
+   so a variant can limit it (`lg:fade-edges`). */
+@utility fade-edges {
+  --fade-above: 0px;
+  --fade-below: 0px;
+  mask-image: linear-gradient(
+    to bottom,
+    transparent,
+    black var(--fade-above),
+    black calc(100% - var(--fade-below)),
+    transparent
+  );
+
+  &[data-more-above] {
+    --fade-above: 1.5rem;
+  }
+
+  &[data-more-below] {
+    --fade-below: 1.5rem;
+  }
+}
+
 /* The sheet's blurred backdrop turns plain for readers who asked for less transparency. */
 @media (prefers-reduced-transparency: reduce) {
   [data-slot="sheet-overlay"] {

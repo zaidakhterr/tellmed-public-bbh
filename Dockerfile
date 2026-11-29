@@ -6,11 +6,13 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
 WORKDIR /app
 
-# Build the web app (it bundles the body diagram from f13-diagram/).
+# Build the web app (it bundles the body diagram from f13-diagram/), then the atlas playground
+# into the web app's dist/atlas/playground/ (the web build empties dist/, so it goes second).
 FROM base AS build
 COPY . .
 RUN pnpm install --frozen-lockfile
 RUN pnpm --filter @tellmed/web build
+RUN pnpm --filter @tellmed/atlas-playground build
 
 # Only the server's production dependencies. Node strips types only outside node_modules,
 # so the workspace packages stay linked source rather than copied into node_modules.
@@ -19,6 +21,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
 COPY packages/partners/package.json packages/partners/
+COPY f13-diagram/playground/package.json f13-diagram/playground/
 RUN pnpm install --frozen-lockfile --prod --filter @tellmed/server...
 
 FROM node:24-slim

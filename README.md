@@ -230,6 +230,35 @@ commands, and an untested Cloud Run variant.
 | Agentation            | Optional feedback toolbar for a dev server under review; a dev dependency that loads only when its endpoint variable is set | `apps/web/src/Feedback.tsx`            |
 | Claude Code           | The code was written by Claude Code agents, directed and reviewed by the team                                               | `AGENTS.md` is their working reference |
 
+## Atlas playground
+
+`/atlas/playground` on the app's own address is a stand-alone viewer of the newest body atlas:
+a layered body (surface, skeleton, muscles, organs) that shows more anatomy the further you zoom
+in, with every structure named from the dataset.
+Chips switch Skeleton, Muscles, Organs and the names (Labels), and Depth shows a few muscle
+layers underneath. No screen of the app links to it.
+
+It is drawn by F13 Espresso from renders of BodyParts3D (CC BY 4.0, credited on the page and in
+`f13-diagram/playground/NOTICE`). Every drawing was checked by a script against the 3D dataset: a
+structure keeps its name only when its drawn outline lies within 3 frame units of the dataset's
+and its centre within 2. Drawn and checked:
+
+| System            |                 Front |       Back |
+| ----------------- | --------------------: | ---------: |
+| Skeleton          | 223 of 232 structures | 200 of 217 |
+| Muscles (visible) |            178 of 213 | 157 of 168 |
+| Organs            |            141 of 160 | 108 of 149 |
+
+Limits: it is checked against a 3D atlas, not reviewed by a clinician. Drawings that did not pass
+are shown dashed and marked unchecked. Vessels are mostly unchecked and hidden (`?systems=vessels`
+shows them). Nerves, lung tissue and lymphatics are not in the source data. A mark on the body
+names a location, not a finding. The app's own body picture (`f13-diagram/v2`) still has the
+earlier muscles; the newer muscles and the organs are only in the playground so far.
+
+The viewer and its data are in `f13-diagram/playground/` (`pnpm build` builds it into the web
+app's `dist/atlas/playground/`; `pnpm --filter @tellmed/atlas-playground dev` runs it alone). The
+scripts that drew and checked it, with what a re-run needs, are in `f13-diagram/pipeline/`.
+
 ## Known limits
 
 - **A prototype with fictional data.** No diagnosis, no triage beyond the emergency page, no

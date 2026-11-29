@@ -154,6 +154,23 @@ reads it only through `apps/web/src/atlas/manifest.ts`, which re-exports `atlasL
 `atlasFrame`, `AtlasLayer` and `diagramFigures` and adds `layerSvg(id)` and `layerPhoto(file)`; use
 those instead of globbing the SVG files. That file is the one place the app names the version.
 
+### Atlas playground
+
+`f13-diagram/playground/` (workspace package `@tellmed/atlas-playground`, Vite and React, no
+Tailwind) is a stand-alone zoom viewer of the newer atlas (skeleton, muscles with depth peels,
+organs, vessels hidden unless `?systems=vessels`; `?debug=1` adds a readout), with its built data
+in `public/atlas/` (manifest and SVGs, format in the viewer's `src/format.ts`) and the dataset
+credit in `NOTICE`. It builds with base `/atlas/playground/` into `apps/web/dist/atlas/playground/`,
+so the root `pnpm build` and the `Dockerfile` run it after the web app (whose build empties
+`dist/`); the server serves it as static files and sends `/atlas/playground` on to the address
+with the slash (the one route in `src/index.ts`). In development it runs alone:
+`pnpm --filter @tellmed/atlas-playground dev` (port 5174, `/atlas/playground/`); `pnpm dev` does
+not serve it. It is not linked from any app screen and shares no code with `apps/web`.
+`f13-diagram/pipeline/` holds the scripts that drew and checked it, as they were run (`as-run/`
+is outside Biome and oxlint; `f13-request.ts` is the one F13 call, through `@tellmed/partners`),
+and its `README.md` the steps, the pass rule and the numbers. The `public/atlas/` data is outside
+Biome too (a generated 2.4 MB manifest).
+
 ### Areas
 
 Each feature owns its files. Adding a route inside an area needs no edit to `app.ts` or `App.tsx`.
@@ -321,7 +338,21 @@ that account's default (`SignedIn` is keyed by the account id).
   characters takes the whole row, and a report with no field and no quote is one line
   (`[data-testid="report-empty"]`). One the account may
   not see answers 404 like another clinic's, and the page says it was not found
-  (`[data-testid="appointment-not-found"]`).
+  (`[data-testid="appointment-not-found"]`). With two columns (from 1024 px) the page is exactly
+  as tall as the window: it marks its root `data-clinic-fill`, and `Shell` then gives `main` the
+  window's height (only on that page; the others grow and scroll as before). Back, the name, the
+  summary and the tab list stay; the open tab's panel takes the height left and scrolls inside,
+  the transcript under its language line (`[data-testid="transcript-scroll"]`) and a long report
+  (`report-scroll`), and the body column scrolls inside itself when the list under the picture is
+  long (the picture keeps its size; its edge fades the same way, but it is no Tab stop: its
+  controls are). Stacked (a phone, a narrow window) the page scrolls and the
+  transcript is capped at 70% of the screen's height. Those boxes are `clinic/ScrollBox.tsx`: a
+  labelled region ("Conversation", "Report details"), a Tab stop while it has anything to scroll,
+  an edge that fades only while there is more past it (the `fade-edges` utility in `index.css`,
+  marked by `useScrollEdges`), all written
+  to the element, so a scroll or the 3 s poll renders nothing. A hidden tab's panel is unmounted,
+  so the transcript opens at its top. The turns come in the order they were said
+  (`order by intake_turns.id`: the text alias would sort "100" before "99").
 - **Members** (`/clinic/members`, admin only, `clinic/Members.tsx`): the clinic's accounts (name,
   email, role, a doctor account's doctor). The admin adds one (name, email, role, and for a doctor
   one of the clinic's doctors with no account yet); the server makes the first password (12
