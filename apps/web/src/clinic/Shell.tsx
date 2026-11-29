@@ -202,9 +202,14 @@ function SidebarContent({
   );
 }
 
-/** The sidebar's language switch: the column's full width, two equal halves. */
+/**
+ * The sidebar's language switch: the column's full width, two equal halves. Its track takes the
+ * sidebar's accent tint: the usual muted track is nearly the sidebar's own colour and vanishes.
+ */
 function SidebarLanguage() {
-  return <LanguageSwitcher stretch className="max-md:h-11" testId="sidebar-language" />;
+  return (
+    <LanguageSwitcher stretch className="bg-sidebar-accent max-md:h-11" testId="sidebar-language" />
+  );
 }
 
 export function roleName(t: Record<`role_${Staff["role"]}`, string>, role: Staff["role"]): string {
