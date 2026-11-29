@@ -28,6 +28,11 @@ type Loaded =
   | { kind: "missing" }
   | { kind: "ready"; clinicName: string; me: Me | undefined; appointments: Appointment[] };
 
+/** The screen right after a sign-out: the clinic's name stays, nothing of the patient does. */
+function signedOut(loaded: Loaded): Loaded {
+  return loaded.kind === "ready" ? { ...loaded, me: undefined, appointments: [] } : loaded;
+}
+
 /** Same rule as the server: `+`, then 7 to 15 digits. */
 function looksLikePhone(input: string): boolean {
   const compact = input.replace(/[\s\-().]/g, "").replace(/^00/, "+");
@@ -166,19 +171,27 @@ export function CallScreen({ slug }: { slug: string }) {
     void open(true);
   }
 
-  /** The session ends on the server; the screen then loads again, signed out. */
+  /**
+   * The session ends on the server; the screen drops the patient's name, details and
+   * appointments at once and then loads again, signed out. A reload that fails leaves the
+   * signed-out screen, never the old data.
+   */
   async function signOut() {
     try {
       // A POST through the API client also drops the early answers of the first load (early.ts).
       const response = await api.patient.logout.$post();
 
       if (!response.ok) throw await failure(response);
-      forgetCalling();
-      setStep("call");
-      setLoaded(await load(slug));
     } catch {
       toast.error(t.failed, { id: "sign-out-failed" });
+
+      return;
     }
+
+    forgetCalling();
+    setStep("call");
+    setLoaded(signedOut);
+    load(slug).then(setLoaded, () => undefined);
   }
 
   if (loaded.kind === "loading") return <Screen late>{t.loading}</Screen>;
