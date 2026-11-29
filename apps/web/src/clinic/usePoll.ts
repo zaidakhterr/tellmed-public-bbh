@@ -25,8 +25,15 @@ export function usePoll<T>(
 
   useEffect(() => {
     let live = true;
+    // Requests of this key in the order they went out: a slow answer that arrives after a newer
+    // one is dropped (poll.ts). Another account remounts the page (SignedIn is keyed by it), and
+    // `live` drops whatever the old one still had in flight.
+    let sent = 0;
 
     async function refresh() {
+      sent += 1;
+
+      const mine = sent;
       let next: T | Refusal;
 
       try {
@@ -35,7 +42,7 @@ export function usePoll<T>(
         next = "failed";
       }
 
-      if (live) setValue((previous) => nextPolled(previous, key, next));
+      if (live) setValue((previous) => nextPolled(previous, key, next, mine));
     }
 
     function onVisible() {

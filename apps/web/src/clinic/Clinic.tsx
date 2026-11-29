@@ -114,10 +114,11 @@ function Portal() {
 
   return (
     <>
-      {/* A new account starts with its own filter. */}
+      {/* A new account, or a new role or doctor for this one, starts over with its own filter,
+          and the pages drop whatever they still had in flight for the old scope. */}
       <SessionLost.Provider value={lost}>
         <SignedIn
-          key={session.staff.id}
+          key={`${session.staff.id}:${session.staff.role}:${session.staff.doctorId ?? ""}`}
           staff={session.staff}
           onSignOut={signOut}
           onStaff={(staff) => setSession({ state: "in", staff })}
