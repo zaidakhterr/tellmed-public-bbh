@@ -82,13 +82,20 @@ export const appointmentColumns = `
   i.id as "intakeId", i.status as "intakeStatus", i.summary
 `;
 
-/** The tables those columns (and the clinic's time zone, `c.timezone`) come from. */
+/**
+ * The tables those columns (and the clinic's time zone, `c.timezone`) come from. Every join
+ * names the appointment's clinic as well as the id, so a row of another clinic is never read
+ * through an appointment, even one linked to it by mistake (migration 009 also refuses such a
+ * link): the patient and doctor must be the clinic's, and so must the intake, which must also be
+ * the appointment's patient's.
+ */
 export const appointmentTables = `
   appointments a
   join clinics c on c.id = a.clinic_id
-  join patients p on p.id = a.patient_id
-  join doctors d on d.id = a.doctor_id
-  left join intakes i on i.id = a.intake_id
+  join patients p on p.id = a.patient_id and p.clinic_id = a.clinic_id
+  join doctors d on d.id = a.doctor_id and d.clinic_id = a.clinic_id
+  left join intakes i on i.id = a.intake_id and i.clinic_id = a.clinic_id
+    and i.patient_id = a.patient_id
 `;
 
 /**
@@ -199,13 +206,15 @@ export async function appointmentDetail(
     return { ...row, summary: null, report: null, facts: {}, turns: [], clinical: false };
   }
 
+  // Through the intake again, with the clinic in the SQL itself.
   const turns = row.intakeId
     ? await withSql(
         (sql) => sql<Turn[]>`
-          select id::text as id, role, text, created_at as "createdAt"
-          from intake_turns where intake_id = ${row.intakeId}
+          select t.id::text as id, t.role, t.text, t.created_at as "createdAt"
+          from intake_turns t join intakes i on i.id = t.intake_id
+          where t.intake_id = ${row.intakeId} and i.clinic_id = ${clinicId}
           -- The column, not the text alias: as text "100" sorts before "99".
-          order by intake_turns.id
+          order by t.id
         `,
       )
     : [];
