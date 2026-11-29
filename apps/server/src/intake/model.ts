@@ -23,7 +23,8 @@ import {
   cleanData,
   conversationBlock,
   dataRule,
-  factsBlock,
+  factLines,
+  quotedRule,
   unsafeLine,
   withoutLinks,
 } from "./promptData.ts";
@@ -34,9 +35,9 @@ export type Specialty = { key: string; name: string };
 
 const languageNames: Record<Language, string> = { en: "English", de: "German" };
 
-/** The facts as a data block (`promptData.ts`). */
+/** The facts as the prompt lists them, each value cleaned to one line (`promptData.ts`). */
 function knownFacts(facts: Facts): string {
-  return factsBlock(factKeys.map((key) => [key, facts[key] ?? ""] as const));
+  return factLines(factKeys.map((key) => [key, facts[key] ?? ""] as const));
 }
 
 const factDescriptions: Record<(typeof factKeys)[number], string> = {
@@ -162,7 +163,7 @@ export async function nextReply(
     ? `The question due now (unless the patient's latest message already answered it, then the next one in the order): ${due}, its plain form is "${questions[due][language]}"; ask it in your own words.`
     : "Every question has been asked.";
 
-  const prompt = `You are the receptionist of the practice named in <clinic_name>${cleanClinicName(input.clinic)}</clinic_name>, a doctor's practice, talking with a patient by voice before their visit, so the doctor knows what is going on. Afterwards the app shows the patient appointment times; that is not your job now.
+  const prompt = `You are the receptionist of ${cleanClinicName(input.clinic)}, a doctor's practice, talking with a patient by voice before their visit, so the doctor knows what is going on. Afterwards the app shows the patient appointment times; that is not your job now.
 
 How you speak:
 - Speak ${languageNames[language]} only. Use "Sie" in German.
@@ -197,9 +198,7 @@ Your answer:
 - name, date_of_birth, age, height_cm, weight_kg: what the patient said about themselves anywhere in the conversation, converted, or empty. The name only when the patient gave it as their own. date_of_birth as YYYY-MM-DD and only when they gave day, month and year; never work out a date from an age. age only when they said how old they are. Convert spoken forms: "one eighty" or "1.80 m" is 180, "five foot ten" is 178, "eleven stone" is 70, "170 pounds" is 77, "seventy-eight kilos" is 78, "eins achtzig" is 180.
 - specialty: the key of the specialty that fits best; "general" when unsure.
 
-${dataRule}
-
-Conversation so far:
+Conversation so far (${quotedRule}):
 ${conversationBlock(input.turns)}`;
 
   const answer = await replyAnswer(prompt, onPartial);
