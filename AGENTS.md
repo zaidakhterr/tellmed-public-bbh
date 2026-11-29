@@ -717,13 +717,27 @@ back depends on the final `action` (offered times and emergencies can't). Later 
   English), safe to run again; prints a fresh sign-in link path per patient (`/api/patient/link/<token>`, good for 24 hours,
   not the texted 30 minutes, since a developer may use it long after the seed ran) and the open
   intake's id. Doctors work 08:00 to 18:00 on weekdays (Dr. Brandt also 09:00 to 13:00 at the
-  weekend); a re-run updates the hours already there. It places about fifteen appointments from
-  three days before the day it runs to nine days after (moved on a re-run; a day the doctor doesn't
-  work moves to the next one that fits, and a slot someone else has booked since is left alone);
-  six of them have completed intakes with reports. A re-run writes those intakes again (facts,
-  report, summary; the turns when they differ), which brings a database seeded with the earlier
-  German demo to the English one. Rows have fixed ids and the seed never touches rows it didn't
-  create. `pnpm db:list`: the appointments with doctor, patient and time.
+  weekend); a re-run updates the hours already there. It keeps the original fifteen appointments
+  from three days before the day it runs to nine days after (moved on a re-run; a day the doctor
+  doesn't work moves to the next one that fits, and a slot someone else has booked since is left
+  alone), six of them with the original completed intakes (fixed ids the drives and README pictures
+  name). Around them it fills the calendar of a working practice (`db/seedPlan.ts`, pure and
+  tested; the cases in `db/seedCases.ts`): from five working days before the run to ten after,
+  each weekday 18 to 26 (every doctor 4 to 7, one in turn a lighter 3 or 4, mornings busier, no
+  start from 12:20 to 13:40), Dr. Brandt's weekends 2 or 3, the second week thinning to about 4 a
+  day; about 230 generated, 244 in all on a Sunday. The pattern is fixed per working day, so the
+  same day gives the same calendar. 140 more fictional patients (`+49 30 23125 100` on, children of 4
+  to people of 90, a returning one at least a week later with another complaint). Every
+  appointment up to the seed's day and about half of the later ones have a completed intake (an
+  English transcript of 7 to 13 turns in the app's question order, a report, summary, quotes and
+  one to three pins on v2 parts that match the complaint); the rest have no intake, as when
+  reception books by phone. A re-run deletes the generated appointments and writes them again
+  around every other booking (a real patient's slot stays theirs and counts towards that
+  doctor's day), rewrites their intakes, turns and pins, and drops a generated intake no
+  appointment uses any more; it takes about 4 s. A re-run also writes the original intakes again
+  (facts, report, summary; the turns when they differ), which brings a database seeded with the
+  earlier German demo to the English one. Rows have fixed ids and the seed never touches rows it
+  didn't create. `pnpm db:list`: the appointments with doctor, patient and time.
 - `DB_SCHEMA` (default `public`) names the Postgres schema all three use, and every `withSql`
   connection sets `search_path` to it, so SQL never names a schema. Parallel work uses its own
   schema (`t<N>`); `public` holds the demo data.
