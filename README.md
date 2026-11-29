@@ -269,7 +269,10 @@ scripts that drew and checked it, with what a re-run needs, are in `f13-diagram/
 - **The phone number is not yet proof of identity.** The sign-in link is returned to the browser
   and shown on the screen, so whoever types a phone number gets that patient's session. Sending
   the link only by SMS is the intended design; the Vonage client has never run against the live
-  service.
+  service. A texted link points at `PUBLIC_ORIGIN`; in production without it no text is sent.
+- **The database's certificate is not verified.** Connections to managed Postgres use TLS, but a
+  verifying connection fails with the provider's certificate chain, so the server is not
+  authenticated. [docs/security.md](docs/security.md) has this and the rest of the security review.
 - **Voice is the least proven part.** Its automated checks run in headless Chrome with a fake
   microphone, and the rule for when a turn ends is tested on recorded sessions. Whether a phone's
   echo cancellation keeps the assistant from hearing itself is not tested. The microphone gate
@@ -292,6 +295,8 @@ scripts that drew and checked it, with what a re-run needs, are in `f13-diagram/
 - [docs/architecture.md](docs/architecture.md): how it fits together, the data model, one patient
   turn end to end, voice, the emergency path, who sees what, what is tested.
 - [docs/deploy.md](docs/deploy.md): the container and the tunnel; Cloud Run as an untested option.
+- [docs/security.md](docs/security.md): what protects the app, and a verdict on each finding of
+  Aikido's code review.
 - [AGENTS.md](AGENTS.md): the full internal reference (every route, rule and trap).
 - [f13-diagram/v2/README.md](f13-diagram/v2/README.md): the body diagram the app shows, how it
   was drawn and checked, and its licence notice (`NOTICE.md`). `f13-diagram/v1/` is the first
