@@ -7,6 +7,7 @@ import { z } from "zod";
 import { redactTokens } from "../logRedact.ts";
 import { createSmsCap } from "../patient/smsCap.ts";
 import { smsOrigin } from "../patient/smsOrigin.ts";
+import { type StartAnswer, startAnswer } from "../patient/startAnswer.ts";
 import {
   createPatientLink,
   patientForToken,
@@ -143,8 +144,7 @@ export const patient = new Hono()
   })
   // Phone in, sign-in link out. The link is texted when Vonage has keys, the cap allows it and
   // the server knows its public origin (`PUBLIC_ORIGIN`; outside production the request's URL),
-  // and returned either way, so the screen can show it: a text that fails or is held back never
-  // stops the patient.
+  // and returned to the browser only when no text can carry it or the demo switch is on.
   .post("/start", zValidator("json", start), async (c) => {
     const body = c.req.valid("json");
     const phone = normalisePhone(body.phone);
@@ -173,7 +173,15 @@ export const patient = new Hono()
       smsCap.allow(phone, Date.now()) &&
       (await textLink(phone, `${smsText[body.language]} ${origin}${link}`));
 
-    return c.json({ link, texted });
+    // The link goes to the browser only without SMS keys or with the demo switch (`startAnswer.ts`).
+    const answer: StartAnswer = startAnswer({
+      link,
+      texted,
+      smsConfigured: isConfigured("vonage"),
+      onScreenSwitch: process.env.SIGNIN_LINK_ON_SCREEN,
+    });
+
+    return c.json(answer);
   })
   // The texted link: its token becomes the session cookie.
   .get("/link/:token", async (c) => {

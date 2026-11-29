@@ -207,7 +207,9 @@ function PhoneStep({ slug }: { slug: string }) {
   const [phone, setPhone] = useState("");
   const [invalid, setInvalid] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState<{ link: string; texted: boolean }>();
+  const [sent, setSent] = useState<{ link?: string; texted: boolean }>();
+  // With SMS keys the link comes only by text; when it could not be sent, the form stays.
+  const [notTexted, setNotTexted] = useState(false);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -219,18 +221,33 @@ function PhoneStep({ slug }: { slug: string }) {
     }
 
     setInvalid(false);
+    setNotTexted(false);
     setBusy(true);
 
     try {
       const response = await api.patient.start.$post({ json: { slug, phone, language } });
 
       if (!response.ok) throw await failure(response);
-      setSent(await response.json());
+
+      const answer: { link?: string; texted: boolean } = await response.json();
+
+      if (answer.link === undefined && !answer.texted) setNotTexted(true);
+      else setSent(answer);
     } catch {
       toast.error(t.failed, { id: "entry-failed" });
     } finally {
       setBusy(false);
     }
+  }
+
+  if (sent && sent.link === undefined) {
+    return (
+      <div className="enter mt-8 grid gap-4 rounded-xl bg-card p-5 shadow-sm ring-1 ring-foreground/6">
+        <p className="text-base" role="status" data-testid="link-on-phone">
+          {t.onPhone}
+        </p>
+      </div>
+    );
   }
 
   if (sent) {
@@ -282,6 +299,11 @@ function PhoneStep({ slug }: { slug: string }) {
           {invalid ? t.phoneInvalid : t.phoneHint}
         </p>
       </div>
+      {notTexted && (
+        <p role="alert" className="text-sm text-pretty text-destructive" data-testid="not-texted">
+          {t.notTexted}
+        </p>
+      )}
       <Button type="submit" size="lg" disabled={busy}>
         {busy ? t.sending : t.send}
       </Button>
