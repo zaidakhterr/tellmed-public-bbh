@@ -295,6 +295,8 @@ scripts that drew and checked it, with what a re-run needs, are in `f13-diagram/
   is not ready to run as several instances.
 - **The Demo button signs anyone in as any demo account.** It exists only for the demo clinic and
   is off unless `DEMO_ACCOUNTS=true`.
+- **On an iPhone the installed app keeps its own cookies,** so a sign-in link from the text, opened
+  in Safari, does not sign it in (on Android it shares Chrome's session).
 - **No CI.** The checks above are run locally before each merge.
 
 ## Documentation

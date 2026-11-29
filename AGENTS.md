@@ -127,7 +127,12 @@ The `journey` drive of the `verify-tellmed` skill proves it in one command.
 - Logo: `@/components/Logo.tsx` has `LogoMark` and `Logo` (mark and word), the free call-add icon
   made two-tone on the tokens (`--brand-tint`, `--brand-plus`). `apps/web/public/` holds the
   favicon (an SVG tile with fixed colours), its PNGs, the Apple icon and the web manifest; when
-  `favicon.svg` changes, redraw the PNGs from it (headless Chrome at 32, 180 opaque, 192, 512 px).
+  `favicon.svg` changes, redraw the PNGs from it (headless Chrome at 32, 180 opaque, 192, 512 px,
+  and `icon-maskable-*` at 192 and 512: a square teal tile, the glyph at 72% inside the safe zone).
+  The manifest and the `apple-mobile-web-app-*` metas in `index.html` make the site installable
+  (standalone, one manifest for the whole origin, the clinic included); there is deliberately no
+  service worker, so nothing can serve a stale build (Chrome installs without one since 108 on
+  Android).
 
 ### Loading
 
