@@ -1,6 +1,6 @@
 import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import type { InferResponseType } from "hono/client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { Icon } from "@/components/Icon.tsx";
 import { Button } from "@/components/ui/button.tsx";
@@ -11,6 +11,7 @@ import { api } from "../api.ts";
 import { useLanguage, useStrings } from "../i18n/index.ts";
 import { BodyPins } from "../patient/BodyPins.tsx";
 import { IntakeBadge } from "./IntakeBadge.tsx";
+import { ScrollBox, useScrollEdges } from "./ScrollBox.tsx";
 import { strings } from "./strings.ts";
 import { longDay, timeOfDay } from "./time.ts";
 
@@ -151,8 +152,14 @@ export function AppointmentView() {
   const severity = appointment.report?.severity;
 
   return (
-    // Capped, so the report's lines stay readable on a very wide screen.
-    <article className="grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4">
+    // Capped, so the report's lines stay readable on a very wide screen. With two columns (lg)
+    // the page is as tall as the window (`data-clinic-fill`, see Shell.tsx): the header, the
+    // summary and the tabs stay, and the open tab's panel and the body column scroll inside.
+    // Stacked (a phone, a narrow window) the page scrolls and the transcript is capped.
+    <article
+      className="grid max-w-7xl grid-cols-[minmax(0,1fr)] gap-4 lg:min-h-0 lg:flex-1 lg:grid-rows-[auto_auto_minmax(0,1fr)]"
+      data-clinic-fill
+    >
       {back}
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -171,15 +178,10 @@ export function AppointmentView() {
         <IntakeBadge status={appointment.intakeStatus} />
       </header>
 
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <section aria-label={t.bodyPicture} className="min-w-0">
-          <h3 className="mb-2 text-sm font-medium text-muted-foreground">{t.bodyPicture}</h3>
-          {appointment.clinical && appointment.intakeId && (
-            <BodyPins intakeId={appointment.intakeId} readOnly />
-          )}
-        </section>
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch">
+        <BodyColumn intakeId={appointment.clinical ? appointment.intakeId : null} />
 
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4 lg:grid-rows-[auto_minmax(0,1fr)]">
           <Card>
             <CardContent className="flex flex-col items-start gap-4 sm:flex-row">
               {severity !== undefined && (
@@ -194,22 +196,25 @@ export function AppointmentView() {
             </CardContent>
           </Card>
 
-          <Tabs defaultValue="report">
+          <Tabs defaultValue="report" className="lg:min-h-0">
             {/* Arrow keys switch the tab at once: both panels are already loaded. */}
             <TabsList className="max-w-full overflow-x-auto max-md:h-11!" activateOnFocus>
               <TabsTrigger value="report">{t.report}</TabsTrigger>
               <TabsTrigger value="transcript">{t.transcript}</TabsTrigger>
             </TabsList>
-            <TabsContent value="report" className="pt-2">
+            {/* A hidden panel is unmounted, so the transcript opens at its top every time. */}
+            <TabsContent value="report" className="pt-2 lg:flex lg:min-h-0 lg:flex-col">
               {appointment.report ? (
-                <ReportGrid report={appointment.report} />
+                <ScrollBox label={t.reportScroll} testId="report-scroll" {...fillsPanel}>
+                  <ReportGrid report={appointment.report} />
+                </ScrollBox>
               ) : (
                 <p className="text-sm text-muted-foreground" data-testid="report-pending">
                   {waiting ? t.reportPending : t.noReport}
                 </p>
               )}
             </TabsContent>
-            <TabsContent value="transcript" className="pt-2">
+            <TabsContent value="transcript" className="pt-2 lg:flex lg:min-h-0 lg:flex-col">
               <Transcript turns={appointment.turns} language={appointment.intakeLanguage} />
             </TabsContent>
           </Tabs>
@@ -218,6 +223,40 @@ export function AppointmentView() {
     </article>
   );
 }
+
+/**
+ * The body picture and the list under it. On a wide screen the picture keeps its size and the
+ * column scrolls when the list is long, its bottom edge faded while there is more; the padding
+ * keeps the controls' focus rings inside what the column shows. Its controls are Tab stops
+ * already, so the column isn't one.
+ */
+function BodyColumn({ intakeId }: { intakeId: string | null }) {
+  const t = useStrings(strings);
+  const column = useRef<HTMLElement>(null);
+
+  useScrollEdges(column, false);
+
+  return (
+    <section
+      ref={column}
+      aria-label={t.bodyPicture}
+      className="min-w-0 lg:fade-edges lg:-m-1 lg:overflow-y-auto lg:overscroll-contain lg:p-1"
+      data-testid="body-column"
+    >
+      <h3 className="mb-2 text-sm font-medium text-muted-foreground">{t.bodyPicture}</h3>
+      {intakeId && <BodyPins intakeId={intakeId} readOnly />}
+    </section>
+  );
+}
+
+/**
+ * On a wide screen a panel's scroll box takes the height the tab panel has left and keeps a
+ * scroll to itself; on a phone it hands the scroll on to the page at its end.
+ */
+const fillsPanel = {
+  frameClassName: "lg:flex lg:min-h-0 lg:flex-1 lg:flex-col",
+  className: "pr-2 lg:min-h-0 lg:flex-1 lg:overscroll-contain",
+};
 
 /** From this length a field takes the whole row instead of one of two columns. */
 const longField = 240;
@@ -284,29 +323,37 @@ function Transcript({
   if (turns.length === 0) return <p className="text-sm text-muted-foreground">{t.noTurns}</p>;
 
   return (
-    <div className="grid gap-2">
+    <div className="grid gap-2 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
       {(language === "de" || language === "en") && (
         <p className="text-xs text-muted-foreground" data-testid="transcript-language">
           {t[`spokenIn_${language}`]}
         </p>
       )}
-      <ol className="grid gap-2" lang={language ?? undefined}>
-        {turns.map((turn) => (
-          <li
-            key={turn.id}
-            className={
-              turn.role === "patient"
-                ? "ml-8 rounded-lg rounded-br-sm bg-muted px-3 py-2 text-sm wrap-anywhere"
-                : "mr-8 rounded-lg rounded-bl-sm border px-3 py-2 text-sm wrap-anywhere"
-            }
-          >
-            <span className="block text-xs text-muted-foreground">
-              {turn.role === "patient" ? t.patientRole : t.agentRole}
-            </span>
-            {turn.text}
-          </li>
-        ))}
-      </ol>
+      {/* On a phone the page scrolls too, so the conversation is capped at 70% of the screen. */}
+      <ScrollBox
+        label={t.transcriptScroll}
+        testId="transcript-scroll"
+        frameClassName={fillsPanel.frameClassName}
+        className={`max-lg:max-h-[70dvh] ${fillsPanel.className}`}
+      >
+        <ol className="grid gap-2" lang={language ?? undefined}>
+          {turns.map((turn) => (
+            <li
+              key={turn.id}
+              className={
+                turn.role === "patient"
+                  ? "ml-8 rounded-lg rounded-br-sm bg-muted px-3 py-2 text-sm wrap-anywhere"
+                  : "mr-8 rounded-lg rounded-bl-sm border px-3 py-2 text-sm wrap-anywhere"
+              }
+            >
+              <span className="block text-xs text-muted-foreground">
+                {turn.role === "patient" ? t.patientRole : t.agentRole}
+              </span>
+              {turn.text}
+            </li>
+          ))}
+        </ol>
+      </ScrollBox>
     </div>
   );
 }
