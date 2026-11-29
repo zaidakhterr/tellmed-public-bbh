@@ -45,12 +45,10 @@ export function appointmentAccess(viewer: StaffViewer, doctorId: string): Appoin
 
 /**
  * Whether the viewer may read an intake's clinical part (its body picture), given the doctors of
- * the intake's appointments. An intake with no appointment is no doctor's to read.
+ * the intake's appointments. Staff reach an intake only through an appointment they may see: a
+ * doctor one of their own, admin and reception any of the clinic's. An intake with no
+ * appointment is nobody's on the staff side (the patient who owns it still reads it).
  */
 export function intakeClinicalAccess(viewer: StaffViewer, doctorIds: readonly string[]): boolean {
-  if (doctorIds.length === 0) {
-    return appointmentScope(viewer).everyDoctor && clinicalRoles.includes(viewer.role);
-  }
-
   return doctorIds.some((doctorId) => appointmentAccess(viewer, doctorId).clinical);
 }

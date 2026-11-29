@@ -65,10 +65,32 @@ test("a doctor reads an intake's body picture only when one of its appointments 
   assert.equal(intakeClinicalAccess(doctor, []), false);
 });
 
-test("admin and reception read any intake's body picture, booked or not", () => {
+test("admin and reception read a booked intake's body picture, never an unbooked one", () => {
   for (const viewer of [admin, reception]) {
-    assert.equal(intakeClinicalAccess(viewer, []), true);
     assert.equal(intakeClinicalAccess(viewer, [other]), true);
+    assert.equal(intakeClinicalAccess(viewer, [own, other]), true);
+    // No appointment: no clinic screen shows it, so staff get the same 404 as for a stranger.
+    assert.equal(intakeClinicalAccess(viewer, []), false);
+  }
+});
+
+/** Viewer, the doctors of the intake's appointments, and whether staff may read its marks. */
+const intakeTable: [StaffViewer, string[], boolean][] = [
+  [doctor, [], false],
+  [doctor, [own], true],
+  [doctor, [other], false],
+  [doctor, [other, own], true],
+  [unlinked, [], false],
+  [unlinked, [own], false],
+  [admin, [], false],
+  [admin, [own], true],
+  [reception, [], false],
+  [reception, [other], true],
+];
+
+test("every staff read of an intake's marks follows an appointment the account may see", () => {
+  for (const [viewer, doctorIds, allowed] of intakeTable) {
+    assert.equal(intakeClinicalAccess(viewer, doctorIds), allowed, `${viewer.role} ${doctorIds}`);
   }
 });
 

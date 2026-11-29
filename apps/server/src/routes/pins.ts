@@ -49,8 +49,9 @@ type Viewer = { patient?: PatientSession; staff?: StaffSession };
 
 /**
  * What this viewer may do with the intake's pins: the patient who owns it reads
- * and writes; staff of its clinic only read, and only where `clinic/access.ts` lets them see
- * the clinical part (a doctor: an intake booked with them). Anyone else learns nothing.
+ * and writes; staff of its clinic only read, and only through an appointment `clinic/access.ts`
+ * lets them see (a doctor: one booked with them; admin and reception: any of the clinic's). An
+ * intake with no appointment is nobody's on the staff side. Anyone else learns nothing.
  */
 async function access(intakeId: string, viewer: Viewer): Promise<"write" | "read" | "none"> {
   if (!isUuid(intakeId)) return "none";

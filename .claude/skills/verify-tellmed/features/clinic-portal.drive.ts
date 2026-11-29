@@ -701,7 +701,11 @@ export default async function clinicPortal(ctx: DriveContext) {
     ctx.expect(one.status === 200, `reception opens it, got ${one.status}`);
     ctx.expect(one.body?.appointment?.report != null, "with its report");
     ctx.expect(marks.status === 200, `reception reads its marks, got ${marks.status}`);
-    ctx.expect(unbooked.status === 200, `and an unbooked intake's, got ${unbooked.status}`);
+    // An intake with no appointment is nobody's on the staff side, reception included.
+    ctx.expect(
+      unbooked.status === 404,
+      `but not an unbooked intake's (404), got ${unbooked.status}`,
+    );
   });
 
   await ctx.step("sign out", async () => {
