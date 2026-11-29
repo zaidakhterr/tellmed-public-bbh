@@ -1,0 +1,19 @@
+{
+  "id": "muscles",
+  "kind": "layer",
+  "order": 2,
+  "name": "Muscles",
+  "nameDe": "Muskeln",
+  "request": "the muscles of the human body, front view",
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "front",
+  "stack": true,
+  "context": [],
+  "profile": [],
+  "handFixed": false,
+  "note": "Six named superficial muscle groups; the rest are drawn plain and unnamed."
+}

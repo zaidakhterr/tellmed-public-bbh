@@ -1,0 +1,86 @@
+[
+  {
+    "kind": "drawing",
+    "request": "a cup of espresso on a saucer",
+    "status": 200,
+    "seconds": 1.09,
+    "kilobytes": 7
+  },
+  {
+    "kind": "drawing",
+    "request": "a red bicycle",
+    "status": 200,
+    "seconds": 1.12,
+    "kilobytes": 25
+  },
+  {
+    "kind": "drawing",
+    "request": "a friendly toy robot",
+    "status": 200,
+    "seconds": 0.78,
+    "kilobytes": 23
+  },
+  {
+    "kind": "diagram",
+    "request": "Bohr model of sodium",
+    "status": 429,
+    "seconds": 0.04,
+    "kilobytes": 0
+  },
+  {
+    "kind": "diagram",
+    "request": "cross-section of a volcano",
+    "status": 429,
+    "seconds": 0.1,
+    "kilobytes": 0
+  },
+  {
+    "kind": "chart",
+    "request": "bar chart of votes: Yes 412, No 288, Abstain 37",
+    "status": 429,
+    "seconds": 0.04,
+    "kilobytes": 0
+  },
+  {
+    "kind": "chart",
+    "request": "flowchart of how a pull request gets merged",
+    "status": 429,
+    "seconds": 0.04,
+    "kilobytes": 0
+  },
+  {
+    "kind": "diagram",
+    "request": "the water cycle",
+    "status": 200,
+    "seconds": 1.04,
+    "kilobytes": 22
+  },
+  {
+    "kind": "chart",
+    "request": "cycle diagram: build, measure, learn",
+    "status": 200,
+    "seconds": 2.35,
+    "kilobytes": 2
+  },
+  {
+    "kind": "map",
+    "request": "map of Peru",
+    "status": 200,
+    "seconds": 4.68,
+    "kilobytes": 99
+  },
+  {
+    "kind": "map",
+    "request": "map of Germany with Berlin, Hamburg and Munich marked",
+    "status": 200,
+    "seconds": 3.97,
+    "kilobytes": 54
+  },
+  {
+    "kind": "map",
+    "request": "map of Iceland with Reykjavík marked",
+    "status": 200,
+    "seconds": 3.38,
+    "kilobytes": 53
+  }
+]

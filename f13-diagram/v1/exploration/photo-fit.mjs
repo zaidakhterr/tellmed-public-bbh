@@ -1,0 +1,12 @@
+import puppeteer from "puppeteer-core";
+import { readFile } from "node:fs/promises";
+const A = process.argv[2];
+const sk = await readFile(`${A}/svg/skeleton.svg`, "utf8");
+const png = (await readFile(`${A}/photo/skeleton-photo.webp`)).toString("base64");
+const k = 481.2 / 540;
+const img = `<image href="data:image/webp;base64,${png}" x="${-335 * k}" y="${-21 * k}" width="${640 * k}" height="${581 * k}" preserveAspectRatio="none" opacity="0.55"/>`;
+const svg = sk.replace(/viewBox="[^"]+"/, 'viewBox="-120 -10 240 500"').replace(/ width="[\d.]+"/, ' width="480"').replace(/ height="[\d.]+"/, ' height="1000"').replace(/<g data-labels[\s\S]*?(?=<\/svg>)/, "").replace("</svg>", img + "</svg>");
+const b = await puppeteer.launch({ executablePath: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", headless: true });
+const p = await b.newPage(); await p.setViewport({ width: 480, height: 1000 });
+await p.setContent(`<body style="margin:0;background:#fff">${svg}</body>`);
+await p.screenshot({ path: "photo-fit.png" }); await b.close();

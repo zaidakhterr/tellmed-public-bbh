@@ -1,0 +1,19 @@
+{
+  "id": "circulatory",
+  "kind": "layer",
+  "order": 4,
+  "name": "Blood vessels",
+  "nameDe": "Blutgefäße",
+  "request": "the circulatory system",
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "front",
+  "stack": true,
+  "context": ["lung", "liver", "kidney", "intestines"],
+  "profile": [],
+  "handFixed": false,
+  "note": "Main arteries and veins from the head to mid-thigh; no vessels below the thigh."
+}

@@ -1,0 +1,183 @@
+import { zValidator } from "@hono/zod-validator";
+import { isConfigured } from "@tellmed/partners/env";
+import { withSql } from "@tellmed/partners/postgres";
+import { sendSms } from "@tellmed/partners/vonage";
+import { Hono } from "hono";
+import { z } from "zod";
+import { createSmsCap } from "../patient/smsCap.ts";
+import {
+  createPatientLink,
+  patientForToken,
+  requirePatient,
+  setPatientCookie,
+} from "../session.ts";
+
+type Clinic = { id: string; slug: string; name: string };
+
+type Intake = { id: string; status: string; language: string | null };
+
+type PastAppointment = { id: string; startsAt: Date; doctor: string; status: string };
+
+/** Spaces, dashes, dots and brackets dropped; `00` becomes `+`. */
+export function normalisePhone(input: string): string {
+  const compact = input.replace(/[\s\-().]/g, "");
+
+  return compact.startsWith("00") ? `+${compact.slice(2)}` : compact;
+}
+
+/** International format: `+`, then 7 to 15 digits, no leading zero. */
+export function isPhone(phone: string): boolean {
+  return /^\+[1-9]\d{6,14}$/.test(phone);
+}
+
+async function clinicBySlug(slug: string): Promise<Clinic | undefined> {
+  const rows = await withSql(
+    (sql) => sql<Clinic[]>`select id, slug, name from clinics where slug = ${slug}`,
+  );
+
+  return rows[0];
+}
+
+/** One patient per phone per clinic: the existing one, or a new one. */
+async function patientForPhone(clinicId: string, phone: string, language: string): Promise<string> {
+  const rows = await withSql(
+    (sql) => sql<{ id: string }[]>`
+      insert into patients (clinic_id, phone, language)
+      values (${clinicId}, ${phone}, ${language})
+      on conflict (clinic_id, phone) do update set phone = excluded.phone
+      returning id
+    `,
+  );
+
+  const [row] = rows;
+
+  if (!row) throw new Error("patient not saved");
+
+  return row.id;
+}
+
+/** The patient's newest open intake, or a new one in `language`. */
+async function openIntake(clinicId: string, patientId: string, language: string): Promise<Intake> {
+  return withSql(async (sql) => {
+    const open = await sql<Intake[]>`
+      select id, status, language from intakes
+      where patient_id = ${patientId} and status = 'open'
+      order by created_at desc limit 1
+    `;
+
+    if (open[0]) return open[0];
+
+    const created = await sql<Intake[]>`
+      insert into intakes (clinic_id, patient_id, language)
+      values (${clinicId}, ${patientId}, ${language})
+      returning id, status, language
+    `;
+
+    const [row] = created;
+
+    if (!row) throw new Error("intake not saved");
+
+    return row;
+  });
+}
+
+async function appointmentsOf(patientId: string): Promise<PastAppointment[]> {
+  return withSql(
+    (sql) => sql<PastAppointment[]>`
+      select a.id, a.starts_at as "startsAt", d.name as doctor, a.status
+      from appointments a join doctors d on d.id = a.doctor_id
+      where a.patient_id = ${patientId}
+      order by a.starts_at desc
+    `,
+  );
+}
+
+const language = z.enum(["en", "de"]);
+
+const start = z.object({ slug: z.string().min(1), phone: z.string().min(1), language });
+
+const newIntake = z.object({ language });
+
+const smsText = {
+  en: "Your TellMed link:",
+  de: "Ihr TellMed-Link:",
+};
+
+const smsCap = createSmsCap();
+
+/** Texts the link and says whether it went out. A failure is logged without the number. */
+async function textLink(phone: string, text: string): Promise<boolean> {
+  try {
+    await sendSms(phone, text);
+
+    return true;
+  } catch (error) {
+    console.warn(`sms failed: ${error instanceof Error ? error.message : "unknown error"}`);
+
+    return false;
+  }
+}
+
+/** Patient entry: phone number, texted link, session, intake (task 3). */
+export const patient = new Hono()
+  // The clinic's public name, for the entry screen.
+  .get("/clinic/:slug", async (c) => {
+    const found = await clinicBySlug(c.req.param("slug"));
+
+    if (!found) return c.json({ error: "clinic not found" }, 404);
+
+    return c.json({ slug: found.slug, name: found.name });
+  })
+  // Phone in, sign-in link out. The link is texted when Vonage has keys and the cap allows it,
+  // and returned either way, so the screen can show it: a text that fails or is held back never
+  // stops the patient.
+  .post("/start", zValidator("json", start), async (c) => {
+    const body = c.req.valid("json");
+    const phone = normalisePhone(body.phone);
+
+    if (!isPhone(phone)) return c.json({ error: "phone number not in international format" }, 400);
+
+    const found = await clinicBySlug(body.slug);
+
+    if (!found) return c.json({ error: "clinic not found" }, 404);
+
+    const patientId = await patientForPhone(found.id, phone, body.language);
+    const link = `/api/patient/link/${await createPatientLink(patientId)}`;
+    const origin = c.req.header("origin") ?? new URL(c.req.url).origin;
+
+    const texted =
+      isConfigured("vonage") &&
+      smsCap.allow(phone, Date.now()) &&
+      (await textLink(phone, `${smsText[body.language]} ${origin}${link}`));
+
+    return c.json({ link, texted });
+  })
+  // The texted link: its token becomes the session cookie.
+  .get("/link/:token", async (c) => {
+    const token = c.req.param("token");
+    const found = await patientForToken(token);
+
+    if (!found) return c.json({ error: "link invalid or expired" }, 401);
+    setPatientCookie(c, token);
+
+    return c.redirect(`/c/${found.clinicSlug}`);
+  })
+  .get("/me", requirePatient, (c) => {
+    const { id, clinicId, clinicSlug, name, phone, language } = c.var.patient;
+
+    return c.json({ id, clinicId, clinicSlug, name, phone, language });
+  })
+  .get("/appointments", requirePatient, async (c) => {
+    const rows = await appointmentsOf(c.var.patient.id);
+
+    return c.json({
+      appointments: rows.map((row) => ({ ...row, startsAt: row.startsAt.toISOString() })),
+    });
+  })
+  // The patient's open intake, or a new one in the chosen language.
+  .post("/intake", requirePatient, zValidator("json", newIntake), async (c) => {
+    const { id, clinicId } = c.var.patient;
+    const found = await openIntake(clinicId, id, c.req.valid("json").language);
+
+    return c.json(found);
+  });

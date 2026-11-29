@@ -1,0 +1,19 @@
+{
+  "id": "urinary",
+  "kind": "layer",
+  "order": 9,
+  "name": "Urinary",
+  "nameDe": "Harnwege",
+  "request": "the urinary system",
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "front",
+  "stack": true,
+  "context": ["aorta", "vena-cava"],
+  "profile": [],
+  "handFixed": false,
+  "note": "Trunk only; not to scale."
+}

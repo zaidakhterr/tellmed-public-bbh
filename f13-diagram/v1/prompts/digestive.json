@@ -1,0 +1,19 @@
+{
+  "id": "digestive",
+  "kind": "layer",
+  "order": 6,
+  "name": "Digestive",
+  "nameDe": "Verdauung",
+  "request": "the digestive system",
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "front",
+  "stack": true,
+  "context": [],
+  "profile": ["mouth", "salivary-glands"],
+  "handFixed": false,
+  "note": "The head is drawn turned to the side, so the mouth is left out when stacked."
+}

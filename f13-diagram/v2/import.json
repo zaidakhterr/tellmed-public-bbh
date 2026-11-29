@@ -1,0 +1,131 @@
+{
+  "format": "f13-atlas/0.1",
+  "atlasManifestSha256": "73c29093a6edba4307c73958786016d7c361fe08a0f909b17c807316e5e11beb",
+  "pose": "BodyParts3D 4.0, one adult male, frame scale 0.279853 units per mm, crown at y 0, soles at y 481.2",
+  "licence": "BodyParts3D, (c) The Database Center for Life Science, licensed under CC Attribution 4.0 International",
+  "passRule": "passed: every reference structure is drawn by shapes that overlap it at IoU 0.5 or more (exact or split), whose outline lies within 3 frame units of the reference outline (p95 over the drawn outline points) and whose centroid lies within 2 frame units of the reference centroid (else: misplaced, unnamed). passed except slivers: every structure covering at least 0.5 % of the figure is, and at least 80 % of all its structures are; the rest are slivers, listed in notDrawn. Anything else is unchecked and shown with a dashed frame.",
+  "tolerance": 0.08,
+  "start": {
+    "x": 16,
+    "y": 58.2
+  },
+  "layers": [
+    {
+      "id": "skeleton",
+      "source": "skeleton-front.svg",
+      "bytes": 146812,
+      "tiles": 38,
+      "checkedTiles": 36,
+      "unchecked": ["left-toes (14/15)", "thorax-mid (5/8)"],
+      "parts": 223,
+      "segmentsBefore": 31599,
+      "segmentsAfter": 7543,
+      "points": 15023
+    },
+    {
+      "id": "muscles",
+      "source": "muscles-front.svg",
+      "bytes": 120179,
+      "tiles": 28,
+      "checkedTiles": 12,
+      "unchecked": [
+        "abdomen (2/7)",
+        "chest (5/24)",
+        "head (20/48)",
+        "left-foot (9/12)",
+        "left-forearm-s1 (3/5)",
+        "left-forearm-s2 (2/3)",
+        "left-forearm-s3 (0/1)",
+        "left-forearm-s4 (2/4)",
+        "left-hand-s1 (4/6)",
+        "left-leg (6/15)",
+        "left-thigh-s3 (2/5)",
+        "neck (6/9)",
+        "right-foot (7/13)",
+        "right-forearm (8/12)",
+        "right-leg (5/16)",
+        "right-thigh-s3 (2/5)"
+      ],
+      "parts": 157,
+      "segmentsBefore": 5457,
+      "segmentsAfter": 5199,
+      "points": 11854
+    },
+    {
+      "id": "body-front",
+      "source": "body-regions-front.svg",
+      "bytes": 20713,
+      "tiles": 1,
+      "checkedTiles": 1,
+      "unchecked": [],
+      "parts": 30,
+      "segmentsBefore": 340,
+      "segmentsAfter": 340,
+      "points": 580
+    },
+    {
+      "id": "skeleton-back",
+      "source": "skeleton-back.svg",
+      "bytes": 136942,
+      "tiles": 34,
+      "checkedTiles": 29,
+      "unchecked": [
+        "left-ribs (18/19)",
+        "right-toes (12/14)",
+        "thorax-mid (1/2)",
+        "thorax-upper (2/4)",
+        "thorax-upper-s1 (3/4)"
+      ],
+      "parts": 200,
+      "segmentsBefore": 28583,
+      "segmentsAfter": 6886,
+      "points": 14189
+    },
+    {
+      "id": "muscles-back",
+      "source": "muscles-back.svg",
+      "bytes": 122236,
+      "tiles": 24,
+      "checkedTiles": 3,
+      "unchecked": [
+        "buttocks (7/11)",
+        "head (12/16)",
+        "left-foot (9/14)",
+        "left-forearm-s1 (1/3)",
+        "left-forearm-s2 (1/4)",
+        "left-forearm-s3 (1/4)",
+        "left-forearm-s4 (2/4)",
+        "left-hand (8/15)",
+        "left-leg (7/9)",
+        "left-thigh (5/7)",
+        "left-upper-arm (6/9)",
+        "lower-back (16/24)",
+        "neck (3/4)",
+        "right-foot (9/15)",
+        "right-forearm (3/15)",
+        "right-hand-s1 (3/4)",
+        "right-hand-s2 (2/5)",
+        "right-hand-s3 (0/6)",
+        "right-leg (4/8)",
+        "right-upper-arm (6/9)",
+        "upper-back (8/13)"
+      ],
+      "parts": 120,
+      "segmentsBefore": 5816,
+      "segmentsAfter": 5566,
+      "points": 13474
+    },
+    {
+      "id": "body-back",
+      "source": "body-regions-back.svg",
+      "bytes": 21509,
+      "tiles": 1,
+      "checkedTiles": 1,
+      "unchecked": [],
+      "parts": 30,
+      "segmentsBefore": 350,
+      "segmentsAfter": 350,
+      "points": 630
+    }
+  ]
+}

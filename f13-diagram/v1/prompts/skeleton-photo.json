@@ -1,0 +1,19 @@
+{
+  "id": "skeleton-photo",
+  "kind": "layer",
+  "order": 12,
+  "name": "Skeleton, photo",
+  "nameDe": "Skelett, Foto",
+  "request": "the human skeleton, labelled",
+  "options": {
+    "photo": true,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "front",
+  "stack": false,
+  "context": [],
+  "profile": [],
+  "handFixed": false,
+  "note": "A generated photo, not a reference image: check bone detail before relying on it."
+}

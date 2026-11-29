@@ -1,0 +1,546 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:is(.dark *));
+
+/* A tap leaves `:hover` on the element until the next tap elsewhere, so hover styles are for a
+   mouse only: a device that can hover and points finely. (Tailwind's own `hover:` asks for
+   `hover: hover` alone, which some touch screens claim.) */
+@custom-variant hover {
+  @media (hover: hover) and (pointer: fine) {
+    &:hover {
+      @slot;
+    }
+  }
+}
+
+/* Motion tokens: every curve and duration on the patient screens comes from here.
+   `ease-out` replaces Tailwind's weaker default; `ease-drawer` is the iOS-like sheet curve. */
+@theme {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+:root {
+  /* Press feedback, a bubble or card arriving, a word settling, the body picture sheet. */
+  --duration-press: 150ms;
+  --duration-enter: 240ms;
+  --duration-word: 180ms;
+  --duration-sheet: 420ms;
+  /* A sheet leaving: the patient has decided, so it goes faster than it came. */
+  --duration-sheet-out: 300ms;
+}
+
+/* shadcn theme, recoloured: teal on warm white. Light is the default; the `dark` class on
+   <html> switches every token to the matching dark set below. */
+@theme inline {
+  --color-voice-ring: var(--voice-ring);
+  --font-heading: var(--font-sans);
+  --font-sans: "Geist Variable", sans-serif;
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --color-brand-tint: var(--brand-tint);
+  --color-brand-plus: var(--brand-plus);
+  --color-emergency: var(--emergency);
+  --color-emergency-foreground: var(--emergency-foreground);
+  --color-emergency-ink: var(--emergency-ink);
+  /* Every step is capped at --radius-max, so no `rounded-*` class can come out rounder. */
+  --radius-sm: min(calc(var(--radius) * 0.5), var(--radius-max));
+  --radius-md: min(calc(var(--radius) * 0.75), var(--radius-max));
+  --radius-lg: min(var(--radius), var(--radius-max));
+  --radius-xl: min(calc(var(--radius) * 1.25), var(--radius-max));
+  --radius-2xl: var(--radius-max);
+  --radius-3xl: var(--radius-max);
+  --radius-4xl: var(--radius-max);
+}
+
+:root {
+  /* Warm white page, white cards, slate text, teal as the one strong colour. */
+  --background: oklch(0.99 0.004 85);
+  --foreground: oklch(0.24 0.035 255);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.24 0.035 255);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.24 0.035 255);
+  --primary: oklch(0.5 0.09 188);
+  --primary-foreground: oklch(0.99 0.01 180);
+  --secondary: oklch(0.96 0.025 178);
+  --secondary-foreground: oklch(0.36 0.06 190);
+  --muted: oklch(0.965 0.01 180);
+  --muted-foreground: oklch(0.47 0.035 250);
+  --accent: oklch(0.95 0.035 178);
+  --accent-foreground: oklch(0.36 0.06 190);
+  /* Red only for the emergency page, errors and the patient's own marks. */
+  --destructive: oklch(0.55 0.21 27);
+  /* The emergency page: one strong red with white text (4.8:1), the same in both themes, and
+     the red of the words on its white button (6.5:1). */
+  --emergency: oklch(0.577 0.245 27.325);
+  --emergency-foreground: oklch(1 0 0);
+  --emergency-ink: oklch(0.505 0.213 27.518);
+  --border: oklch(0.91 0.015 190);
+  --input: oklch(0.64 0.03 210);
+  --ring: oklch(0.6 0.11 186);
+  /* The voice dock's bars, a calm cyan-teal. */
+  --voice-ring: rgb(20 140 170);
+  --chart-1: oklch(0.85 0.1 180);
+  --chart-2: oklch(0.7 0.12 184);
+  --chart-3: oklch(0.6 0.11 186);
+  --chart-4: oklch(0.5 0.09 188);
+  --chart-5: oklch(0.4 0.07 190);
+  /* Shape. The large control (button `size="lg"`, `icon-lg`) is 48 px tall and a pill, so its
+     radius, half its height, is the roundest corner in the app: --radius-max, 24 px. Steps:
+     sm 8 (a box inside a card), md 12 (a calendar block, a menu item), lg 16 (a compact
+     surface: a list card, a chat bubble, a slot, the sidebar's blocks), xl 20 (a card, a dialog,
+     the body picture), 2xl and up 24 (a sheet, a big panel). Controls up to 48 px are pills
+     (`rounded-full`); anything taller that is not a circle takes a step. */
+  --control-lg: 3rem;
+  --radius-max: calc(var(--control-lg) / 2);
+  --radius: 1rem;
+  --sidebar: oklch(0.975 0.01 180);
+  --sidebar-foreground: oklch(0.24 0.035 255);
+  --sidebar-primary: oklch(0.5 0.09 188);
+  --sidebar-primary-foreground: oklch(0.99 0.01 180);
+  --sidebar-accent: oklch(0.95 0.035 178);
+  --sidebar-accent-foreground: oklch(0.36 0.06 190);
+  --sidebar-border: oklch(0.91 0.015 190);
+  --sidebar-ring: oklch(0.6 0.11 186);
+  /* The logo: a mint fill inside the handset, and the plus in amber. */
+  --brand-tint: oklch(0.92 0.06 178);
+  --brand-plus: oklch(0.64 0.16 55);
+  /* The clinic calendar: one hue per doctor, never red. `--doctor-N` is the strong colour (the
+     chip's dot and the block's outline), `--doctor-N-soft` the block's fill under foreground text. */
+  --doctor-1: oklch(0.55 0.1 188);
+  --doctor-1-soft: oklch(0.94 0.04 185);
+  --doctor-2: oklch(0.55 0.13 255);
+  --doctor-2-soft: oklch(0.94 0.035 255);
+  --doctor-3: oklch(0.6 0.14 65);
+  --doctor-3-soft: oklch(0.95 0.045 75);
+  --doctor-4: oklch(0.55 0.14 300);
+  --doctor-4-soft: oklch(0.94 0.035 300);
+  --doctor-5: oklch(0.56 0.13 145);
+  --doctor-5-soft: oklch(0.94 0.045 145);
+  --doctor-6: oklch(0.55 0.09 220);
+  --doctor-6-soft: oklch(0.94 0.025 220);
+}
+
+.dark {
+  /* Deep slate-teal ink; the primary turns light teal with dark text on it. */
+  --background: oklch(0.19 0.02 225);
+  --foreground: oklch(0.96 0.01 190);
+  --card: oklch(0.23 0.022 222);
+  --card-foreground: oklch(0.96 0.01 190);
+  --popover: oklch(0.23 0.022 222);
+  --popover-foreground: oklch(0.96 0.01 190);
+  --primary: oklch(0.78 0.12 182);
+  --primary-foreground: oklch(0.24 0.045 195);
+  --secondary: oklch(0.29 0.035 200);
+  --secondary-foreground: oklch(0.96 0.01 190);
+  --muted: oklch(0.27 0.022 222);
+  --muted-foreground: oklch(0.74 0.03 220);
+  --accent: oklch(0.31 0.04 195);
+  --accent-foreground: oklch(0.96 0.01 190);
+  --destructive: oklch(0.7 0.18 22);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(0.52 0.03 215);
+  --ring: oklch(0.7 0.11 184);
+  --voice-ring: rgb(90 200 220);
+  --chart-1: oklch(0.85 0.1 180);
+  --chart-2: oklch(0.75 0.12 182);
+  --chart-3: oklch(0.65 0.11 184);
+  --chart-4: oklch(0.55 0.09 188);
+  --chart-5: oklch(0.45 0.07 190);
+  --sidebar: oklch(0.23 0.022 222);
+  --sidebar-foreground: oklch(0.96 0.01 190);
+  --sidebar-primary: oklch(0.78 0.12 182);
+  --sidebar-primary-foreground: oklch(0.24 0.045 195);
+  --sidebar-accent: oklch(0.31 0.04 195);
+  --sidebar-accent-foreground: oklch(0.96 0.01 190);
+  --sidebar-border: oklch(1 0 0 / 12%);
+  --sidebar-ring: oklch(0.7 0.11 184);
+  --brand-tint: oklch(0.4 0.07 186);
+  --brand-plus: oklch(0.83 0.15 75);
+  --doctor-1: oklch(0.78 0.11 185);
+  --doctor-1-soft: oklch(0.33 0.05 188);
+  --doctor-2: oklch(0.76 0.11 255);
+  --doctor-2-soft: oklch(0.32 0.06 260);
+  --doctor-3: oklch(0.8 0.13 75);
+  --doctor-3-soft: oklch(0.34 0.05 70);
+  --doctor-4: oklch(0.76 0.12 300);
+  --doctor-4-soft: oklch(0.32 0.06 300);
+  --doctor-5: oklch(0.78 0.13 145);
+  --doctor-5-soft: oklch(0.32 0.05 150);
+  --doctor-6: oklch(0.76 0.08 220);
+  --doctor-6-soft: oklch(0.32 0.035 225);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  html {
+    @apply font-sans;
+    /* Light whatever the system says; native controls and scrollbars follow the app's theme. */
+    color-scheme: light;
+    /* A phone app, not a document: no grey tap flash, no font inflation, no pull-to-refresh. */
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+    overscroll-behavior: none;
+  }
+  /* Taps fire at once (no double-tap wait); a long press on a control selects nothing. */
+  button,
+  a,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+  button,
+  [role="button"],
+  a[data-slot="button"] {
+    user-select: none;
+    -webkit-user-select: none;
+    /* A link drawn as a button shows no preview or share menu on a long press either. */
+    -webkit-touch-callout: none;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+}
+
+/* iOS zooms into any field under 16 px and never zooms back out. Unlayered, so it wins over
+   the `md:text-sm` utilities on a touch screen. Never under 16 px, and it still grows with the
+   reader's text size. */
+@media (pointer: coarse) {
+  input,
+  textarea,
+  select {
+    font-size: max(16px, 1rem);
+  }
+}
+
+/* Motion on the patient screens. Transform and opacity only; under reduced motion things
+   still fade, but nothing moves. */
+.enter {
+  animation: enter var(--duration-enter) var(--ease-out) both;
+}
+
+@keyframes enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+/* A word the microphone just heard settles out of a faint blur. */
+.word-in {
+  animation: word-in var(--duration-word) var(--ease-out) both;
+}
+
+@keyframes word-in {
+  from {
+    opacity: 0;
+    filter: blur(2px);
+  }
+}
+
+/* The reply on its way: three dots breathing in turn. */
+.typing-dot {
+  animation: typing-dot 1200ms var(--ease-in-out) infinite both;
+}
+
+@keyframes typing-dot {
+  0%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+/* The call button's soft ring, an attention loop: it waits 2 s, widens and fades in 1.8 s,
+   then rests, so it rings now and then rather than pulsing. */
+.call-ring {
+  animation: call-ring 5000ms var(--ease-out) 2s infinite both;
+}
+
+@keyframes call-ring {
+  0% {
+    opacity: 0.5;
+    transform: scale(1);
+  }
+  36%,
+  100% {
+    opacity: 0;
+    transform: scale(1.45);
+  }
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* A loading mark shows only when the wait is long enough to notice: a load that takes under
+   300 ms shows nothing, instead of a flash. */
+.late {
+  animation: fade-in var(--duration-enter) var(--ease-out) 300ms both;
+}
+
+/* The conversation scrolls under the bar above it: its top edge fades out over 12 px instead of
+   cutting a bubble through the middle of a line. */
+.fade-top {
+  mask-image: linear-gradient(to bottom, transparent, black 0.75rem);
+}
+
+/* The sheet's blurred backdrop turns plain for readers who asked for less transparency. */
+@media (prefers-reduced-transparency: reduce) {
+  [data-slot="sheet-overlay"] {
+    backdrop-filter: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .enter {
+    animation-name: fade-in;
+  }
+
+  .word-in {
+    animation: none;
+  }
+
+  .typing-dot {
+    animation: none;
+    opacity: 0.6;
+  }
+
+  .call-ring {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+/* An Espresso SVG, scaled to its box. The camera moves by transforming the box. */
+.drawing {
+  transform-origin: 0 0;
+  transition: transform 900ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.drawing svg {
+  width: 100%;
+  height: 100%;
+}
+
+/* While the camera is on one part, the other parts step back. */
+.drawing [data-part],
+.drawing [data-label] {
+  transition: opacity 500ms;
+}
+
+.drawing.focused [data-part],
+.drawing.focused [data-label] {
+  opacity: 0.2;
+}
+
+.drawing.focused .lit,
+.drawing.focused .lit [data-part] {
+  opacity: 1;
+}
+
+/* Each mark fades in after the one before it; the delay is set per mark. */
+.draw-in {
+  animation: draw-in 260ms ease-out backwards;
+}
+
+@keyframes draw-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .draw-in {
+    animation: none;
+  }
+
+  .drawing {
+    transition: none;
+  }
+}
+
+/* The body atlas (/?atlas). Stacked layers are recoloured from Espresso's one
+   accent (#ffcf22, darker #8c7213) so each system keeps its own colour. */
+.atlas-layer svg {
+  width: 100%;
+  height: 100%;
+}
+
+.atlas-stack [data-layer="skeleton"] [stroke="#000000"] {
+  stroke: #8a817c;
+}
+
+.atlas-stack [data-layer="skeleton"] [fill="#000000"] {
+  fill: #8a817c;
+}
+
+.atlas-stack [data-layer="muscles"] {
+  opacity: 0.7;
+}
+
+.atlas-stack [data-layer="muscles"] [fill="#ffffff"] {
+  fill: #f4a99f;
+}
+
+.atlas-stack [data-layer="muscles"] [fill="#f5f5f5"] {
+  fill: #fbd9d3;
+}
+
+.atlas-stack [data-layer="muscles"] [stroke="#000000"] {
+  stroke: #b4473a;
+}
+
+.atlas-stack [data-layer="organs"] [fill="#ffcf22"] {
+  fill: #f8b496;
+}
+
+.atlas-stack [data-layer="organs"] [stroke="#ffcf22"] {
+  stroke: #f8b496;
+}
+
+.atlas-stack [data-layer="organs"] [stroke="#8c7213"] {
+  stroke: #b8603f;
+}
+
+.atlas-stack [data-layer="circulatory"] [stroke="#ffcf22"] {
+  stroke: #dc2626;
+}
+
+.atlas-stack [data-layer="circulatory"] [fill="#ffcf22"] {
+  fill: #dc2626;
+}
+
+.atlas-stack [data-layer="circulatory"] [stroke="#d9d9d9"] {
+  stroke: #3b82f6;
+}
+
+.atlas-stack [data-layer="circulatory"] [fill="#d9d9d9"] {
+  fill: #3b82f6;
+}
+
+.atlas-stack [data-layer="digestive"] [fill="#ffcf22"] {
+  fill: #fb923c;
+}
+
+.atlas-stack [data-layer="digestive"] [stroke="#ffcf22"] {
+  stroke: #fb923c;
+}
+
+.atlas-stack [data-layer="digestive"] [fill="#d9d9d9"] {
+  fill: #fed7aa;
+}
+
+.atlas-stack [data-layer="respiratory"] [fill="#ffcf22"] {
+  fill: #f9a8d4;
+}
+
+.atlas-stack [data-layer="respiratory"] [stroke="#ffcf22"] {
+  stroke: #f472b6;
+}
+
+.atlas-stack [data-layer="respiratory"] [fill="#e8e8e8"] {
+  fill: #fce7f3;
+}
+
+.atlas-stack [data-layer="lymphatic"] [fill="#ffcf22"] {
+  fill: #4ade80;
+}
+
+.atlas-stack [data-layer="lymphatic"] [stroke="#ffcf22"] {
+  stroke: #22c55e;
+}
+
+.atlas-stack [data-layer="lymphatic"] [stroke="#8c7213"] {
+  stroke: #15803d;
+}
+
+.atlas-stack [data-layer="urinary"] [fill="#ffcf22"] {
+  fill: #7dd3fc;
+}
+
+.atlas-stack [data-layer="urinary"] [stroke="#ffcf22"] {
+  stroke: #0ea5e9;
+}
+
+.atlas-stack [data-layer="endocrine"] [fill="#ffcf22"] {
+  fill: #c084fc;
+}
+
+.atlas-stack [data-layer="endocrine"] [stroke="#ffcf22"] {
+  stroke: #a855f7;
+}
+
+/* A photo layer: the photo shows instead of its drawing. That drawing's part
+   groups are empty (only labels point at them), so a picked part lights its label. */
+.atlas-photo .drawing [data-part] {
+  opacity: 0;
+}
+
+.atlas-photo .drawing.focused .lit * {
+  fill: #0284c7;
+  stroke: #0284c7;
+}
+
+/* Stacked, a picked part stands out more: there are many layers behind it. */
+.atlas-stack.focused [data-part] {
+  opacity: 0.1;
+}
+
+.atlas-stack.focused .lit,
+.atlas-stack.focused .lit [data-part] {
+  opacity: 1;
+}
+
+/*
+ * The feedback toolbar (only on the dev server under review, see Feedback.tsx) sits at the bottom
+ * right, where a phone has the conversation's Send button and, in voice mode, the dock's End
+ * button: lift it above both there.
+ */
+@media (max-width: 640px) {
+  agentation-toolbar {
+    bottom: 11rem;
+  }
+}

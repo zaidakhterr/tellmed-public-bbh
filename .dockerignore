@@ -1,0 +1,13 @@
+# Never send keys or local state into the build.
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+**/node_modules
+**/dist
+.git
+.claude
+.agents
+**/*.tsbuildinfo
+.DS_Store

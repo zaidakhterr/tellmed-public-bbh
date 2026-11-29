@@ -1,0 +1,19 @@
+{
+  "id": "muscles-photo",
+  "kind": "layer",
+  "order": 13,
+  "name": "Muscles, photo",
+  "nameDe": "Muskeln, Foto",
+  "request": "the muscles of the human body, front view",
+  "options": {
+    "photo": true,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "front",
+  "stack": false,
+  "context": [],
+  "profile": [],
+  "handFixed": false,
+  "note": "A generated photo, not a reference image: check muscle detail before relying on it."
+}

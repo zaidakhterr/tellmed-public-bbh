@@ -1,0 +1,19 @@
+{
+  "id": "lymphatic",
+  "kind": "layer",
+  "order": 8,
+  "name": "Lymphatic",
+  "nameDe": "Lymphsystem",
+  "request": "the lymphatic system",
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "front",
+  "stack": true,
+  "context": ["veins"],
+  "profile": [],
+  "handFixed": false,
+  "note": "Down to mid-thigh; not to scale."
+}

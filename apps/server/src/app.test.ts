@@ -1,0 +1,49 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { hc } from "hono/client";
+import { type AppType, app } from "./app.ts";
+
+// The web client's view of the server: requests go straight to the app, no network.
+const client = hc<AppType>("http://test", {
+  fetch: (input: string | URL | Request, init?: RequestInit) => app.request(input, init),
+}).api;
+
+test("a route mounted with .route() keeps its types in the typed client", async () => {
+  const response = await client.voice.ping.$get();
+  const body: { ok: boolean } = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.deepEqual(body, { ok: true });
+});
+
+test("/api/health lists only the partners TellMed uses", async () => {
+  const response = await client.health.$get();
+  const body = await response.json();
+
+  assert.equal(body.ok, true);
+  assert.deepEqual(Object.keys(body.partners).sort(), [
+    "aikido",
+    "espresso",
+    "gemini",
+    "gradium",
+    "postgres",
+    "vonage",
+  ]);
+});
+
+test("the clinic's appointments answer 401 without a staff cookie", async () => {
+  const list = await client.clinic.appointments.$get();
+
+  const one = await client.clinic.appointments[":id"].$get({
+    param: { id: "5eed0000-0000-4000-8000-000900000001" },
+  });
+
+  assert.equal(list.status, 401);
+  assert.equal(one.status, 401);
+});
+
+test("/api/voice/token needs a signed-in patient or staff member", async () => {
+  const response = await client.voice.token.$post();
+
+  assert.equal(response.status, 401);
+});

@@ -1,0 +1,20 @@
+{
+  "id": "skeleton-back",
+  "kind": "layer",
+  "order": 4,
+  "name": "Skeleton, back",
+  "nameDe": "Skelett, Rücken",
+  "request": "Not one request: 34 F13 Espresso drawings of BodyParts3D renders, stitched and imported by scripts/diagram-import.ts (see README.md).",
+  "reference": null,
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "back",
+  "stack": false,
+  "context": [],
+  "profile": [],
+  "handFixed": true,
+  "note": "29 of 34 tiles checked against BodyParts3D. Unchecked, with a dashed frame: left-ribs (18/19), right-toes (12/14), thorax-mid (1/2), thorax-upper (2/4), thorax-upper-s1 (3/4) (named structures there are each in place; the tile misses some)."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "muscles-back",
+  "kind": "layer",
+  "order": 11,
+  "name": "Muscles, back",
+  "nameDe": "Muskeln, Rücken",
+  "request": "the major muscles of the human body from the back",
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "back",
+  "stack": false,
+  "context": [],
+  "profile": [],
+  "handFixed": false,
+  "note": "Seen from behind, so it is shown on its own, never stacked."
+}

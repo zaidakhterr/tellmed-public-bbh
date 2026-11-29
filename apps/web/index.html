@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>TellMed</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" type="image/png" sizes="32x32" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#fdfcf9" />
+    <script>
+      // The first screen's requests start here, before the app's script has arrived, so they
+      // travel alongside it. src/early.ts hands each answer to the API client, once.
+      (function () {
+        var path = location.pathname;
+        var call = /^\/(?:c\/([^/]+)\/?)?$/.exec(path);
+        var first = call
+          ? ["/api/patient/clinic/" + (call[1] || "demo"), "/api/patient/me", "/api/patient/appointments"]
+          : /^\/clinic(\/|$)/.test(path)
+            ? ["/api/clinic/me", "/api/clinic/doctors"]
+            : [];
+        var early = (window.tellmedEarly = new Map());
+
+        first.forEach(function (address) {
+          var started = fetch(address);
+
+          // Nobody may ask for it; a failure then is nobody's error.
+          started.catch(function () {});
+          early.set(address, started);
+        });
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

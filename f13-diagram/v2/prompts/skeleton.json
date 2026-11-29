@@ -1,0 +1,20 @@
+{
+  "id": "skeleton",
+  "kind": "layer",
+  "order": 1,
+  "name": "Skeleton",
+  "nameDe": "Skelett",
+  "request": "Not one request: 38 F13 Espresso drawings of BodyParts3D renders, stitched and imported by scripts/diagram-import.ts (see README.md).",
+  "reference": null,
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "front",
+  "stack": true,
+  "context": [],
+  "profile": [],
+  "handFixed": true,
+  "note": "36 of 38 tiles checked against BodyParts3D. Unchecked, with a dashed frame: left-toes (14/15), thorax-mid (5/8) (named structures there are each in place; the tile misses some)."
+}

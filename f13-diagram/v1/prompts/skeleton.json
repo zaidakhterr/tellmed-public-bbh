@@ -1,0 +1,19 @@
+{
+  "id": "skeleton",
+  "kind": "layer",
+  "order": 1,
+  "name": "Skeleton",
+  "nameDe": "Skelett",
+  "request": "the human skeleton, labelled",
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "front",
+  "stack": true,
+  "context": [],
+  "profile": [],
+  "handFixed": false,
+  "note": "The base layer: its body outline is the frame every other layer is fitted to."
+}

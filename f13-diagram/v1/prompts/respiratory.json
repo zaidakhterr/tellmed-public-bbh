@@ -1,0 +1,19 @@
+{
+  "id": "respiratory",
+  "kind": "layer",
+  "order": 7,
+  "name": "Respiratory",
+  "nameDe": "Atemwege",
+  "request": "the respiratory system",
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "front",
+  "stack": true,
+  "context": [],
+  "profile": ["nasal-cavity", "mouth", "pharynx"],
+  "handFixed": false,
+  "note": "The head is drawn turned to the side, so the nose and mouth are left out when stacked."
+}

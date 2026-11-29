@@ -1,0 +1,35 @@
+{
+  "name": "tellmed",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.21.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel --filter './apps/*' dev",
+    "dev:server": "pnpm --filter @tellmed/server dev",
+    "dev:web": "pnpm --filter @tellmed/web dev",
+    "build": "pnpm -r build",
+    "start": "pnpm --filter @tellmed/server start",
+    "typecheck": "pnpm -r typecheck && tsc --noEmit",
+    "check": "biome check . && oxlint",
+    "fix": "oxlint --fix; biome check --write .",
+    "test": "node --test \"**/*.test.ts\"",
+    "smoke": "node --env-file-if-exists=.env scripts/smoke.ts",
+    "db:migrate": "pnpm --filter @tellmed/server db:migrate",
+    "db:seed": "pnpm --filter @tellmed/server db:seed",
+    "db:list": "pnpm --filter @tellmed/server db:list",
+    "diagram": "node --env-file-if-exists=.env scripts/diagram.ts",
+    "diagram:import": "node scripts/diagram-import.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.9",
+    "@oxlint/plugins": "1.95.0",
+    "@tellmed/partners": "workspace:*",
+    "@types/node": "^26.6.11",
+    "oxlint": "1.95.0",
+    "typescript": "^7.0.2",
+    "zod": "^4.6.7"
+  }
+}

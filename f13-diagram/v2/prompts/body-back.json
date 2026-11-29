@@ -1,0 +1,20 @@
+{
+  "id": "body-back",
+  "kind": "layer",
+  "order": 6,
+  "name": "Body surface, back",
+  "nameDe": "Körperoberfläche, Rücken",
+  "request": "Not one request: 1 F13 Espresso drawing of BodyParts3D renders, imported by scripts/diagram-import.ts (see README.md).",
+  "reference": null,
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "back",
+  "stack": false,
+  "context": [],
+  "profile": [],
+  "handFixed": true,
+  "note": "Where on the body, not anatomy: 30 regions cut by script at bone landmarks of the 3D pose and drawn by F13; passed (30/30 regions in place)."
+}

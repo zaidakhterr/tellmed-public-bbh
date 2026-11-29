@@ -1,0 +1,20 @@
+{
+  "id": "muscles-back",
+  "kind": "layer",
+  "order": 5,
+  "name": "Muscles, back",
+  "nameDe": "Muskeln, Rücken",
+  "request": "Not one request: 24 F13 Espresso drawings of BodyParts3D renders, stitched and imported by scripts/diagram-import.ts (see README.md).",
+  "reference": null,
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "back",
+  "stack": false,
+  "context": [],
+  "profile": [],
+  "handFixed": true,
+  "note": "3 of 24 tiles checked against BodyParts3D. Unchecked, with a dashed frame: buttocks (7/11), head (12/16), left-foot (9/14), left-forearm-s1 (1/3), left-forearm-s2 (1/4), left-forearm-s3 (1/4), left-forearm-s4 (2/4), left-hand (8/15), left-leg (7/9), left-thigh (5/7), left-upper-arm (6/9), lower-back (16/24), neck (3/4), right-foot (9/15), right-forearm (3/15), right-hand-s1 (3/4), right-hand-s2 (2/5), right-hand-s3 (0/6), right-leg (4/8), right-upper-arm (6/9), upper-back (8/13) (named structures there are each in place; the tile misses some). Partly unchecked: use as a guide, not for diagnosis."
+}

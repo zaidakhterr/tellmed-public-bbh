@@ -1,0 +1,20 @@
+{
+  "id": "muscles",
+  "kind": "layer",
+  "order": 2,
+  "name": "Muscles",
+  "nameDe": "Muskeln",
+  "request": "Not one request: 28 F13 Espresso drawings of BodyParts3D renders, stitched and imported by scripts/diagram-import.ts (see README.md).",
+  "reference": null,
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "front",
+  "stack": true,
+  "context": [],
+  "profile": [],
+  "handFixed": true,
+  "note": "12 of 28 tiles checked against BodyParts3D. Unchecked, with a dashed frame: abdomen (2/7), chest (5/24), head (20/48), left-foot (9/12), left-forearm-s1 (3/5), left-forearm-s2 (2/3), left-forearm-s3 (0/1), left-forearm-s4 (2/4), left-hand-s1 (4/6), left-leg (6/15), left-thigh-s3 (2/5), neck (6/9), right-foot (7/13), right-forearm (8/12), right-leg (5/16), right-thigh-s3 (2/5) (named structures there are each in place; the tile misses some). Partly unchecked: use as a guide, not for diagnosis."
+}

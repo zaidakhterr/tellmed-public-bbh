@@ -1,0 +1,19 @@
+{
+  "id": "organs",
+  "kind": "layer",
+  "order": 3,
+  "name": "Organs",
+  "nameDe": "Organe",
+  "request": "organs of the human body",
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "front",
+  "stack": true,
+  "context": [],
+  "profile": [],
+  "handFixed": false,
+  "note": "Head and trunk only."
+}

@@ -1,0 +1,19 @@
+{
+  "id": "nerves",
+  "kind": "layer",
+  "order": 5,
+  "name": "Nerves",
+  "nameDe": "Nerven",
+  "request": "the nervous system",
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "front",
+  "stack": true,
+  "context": [],
+  "profile": [],
+  "handFixed": false,
+  "note": "Schematic: brain, spinal cord and five nerve bundles; not to scale."
+}

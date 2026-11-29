@@ -1,0 +1,19 @@
+{
+  "id": "endocrine",
+  "kind": "layer",
+  "order": 10,
+  "name": "Endocrine",
+  "nameDe": "Hormondrüsen",
+  "request": "the male endocrine system",
+  "options": {
+    "photo": false,
+    "labels": false,
+    "language": "en"
+  },
+  "view": "front",
+  "stack": true,
+  "context": ["brain", "trachea", "kidneys", "scrotum"],
+  "profile": [],
+  "handFixed": false,
+  "note": "The male figure: testes in place of ovaries. Not to scale."
+}

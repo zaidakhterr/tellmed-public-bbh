@@ -1,0 +1,35 @@
+import { PartnerNotConfigured, partnerStatus } from "@tellmed/partners";
+import { Hono } from "hono";
+import { logger } from "hono/logger";
+import { booking } from "./routes/booking.ts";
+import { clinic } from "./routes/clinic.ts";
+import { intake } from "./routes/intake.ts";
+import { patient } from "./routes/patient.ts";
+import { pins } from "./routes/pins.ts";
+import { voice } from "./routes/voice.ts";
+
+/**
+ * One chained expression, so `AppType` carries every path and payload to the
+ * web client (see apps/web/src/api.ts). Each area adds its routes to its own
+ * chain in routes/<area>.ts; nothing here changes when an area grows.
+ */
+export const app = new Hono()
+  .use(logger())
+  .get("/api/health", (c) => c.json({ ok: true, partners: partnerStatus() }))
+  .route("/api/patient", patient)
+  .route("/api/intake", intake)
+  .route("/api/voice", voice)
+  .route("/api/pins", pins)
+  .route("/api/booking", booking)
+  .route("/api/clinic", clinic)
+  .onError((error, c) => {
+    if (error instanceof PartnerNotConfigured) {
+      return c.json({ error: error.message, partner: error.partner, missing: error.missing }, 503);
+    }
+
+    console.error(error);
+
+    return c.json({ error: error.message }, 500);
+  });
+
+export type AppType = typeof app;
