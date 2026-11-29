@@ -36,6 +36,7 @@ pnpm db:seed   # demo data only
 | `VONAGE_API_SECRET`                                 | yes     | optional, goes with the key                                              |
 | `AIKIDO_TOKEN`                                      | yes     | optional; adds dashboard reporting to the Zen firewall                   |
 | `AIKIDO_BLOCK`                                      | no      | `true`: Zen blocks attacks (without it or the token Zen is off)          |
+| `PUBLIC_ORIGIN`                                     | no      | the public address, e.g. `https://tellmed.example`; without it no SMS    |
 | `DEMO_ACCOUNTS`                                     | no      | `true` only for a public demo: the Demo button signs in with no password |
 | `DB_SCHEMA`                                         | no      | leave unset for `public`                                                 |
 | `GEMINI_MODEL*`, `GRADIUM_VOICE_ID*`, `VONAGE_FROM` | no      | only to override the defaults                                            |
