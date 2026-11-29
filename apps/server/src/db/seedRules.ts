@@ -35,3 +35,32 @@ export function clinicOnReseed(current: ClinicText, upgrading: boolean): ClinicT
 /** The reception account's name, now and as earlier seeds wrote it. */
 export const receptionName = "Lindenpark Reception";
 export const earlierReceptionName = "Empfang Lindenpark";
+
+/** The password every seeded demo account gets when the seed is not told another. */
+export const demoPassword = "tellmed-demo";
+
+export type SeedPassword = { ok: true; password: string } | { ok: false; error: string };
+
+/**
+ * The seeded staff accounts' password: `SEED_STAFF_PASSWORD` when set. The known demo password
+ * is for development and the fictional demo clinic only, so a seed run in production
+ * (`NODE_ENV=production`) without the variable is refused: it would give an admin account a
+ * password anyone can read in this repository.
+ */
+export function seedPassword(set: string | undefined, nodeEnv: string | undefined): SeedPassword {
+  if (set) return { ok: true, password: set };
+
+  if (nodeEnv === "production") {
+    return { ok: false, error: "set SEED_STAFF_PASSWORD: production gets no known demo password" };
+  }
+
+  return { ok: true, password: demoPassword };
+}
+
+/**
+ * Whether the seed prints sign-in links. They are live tokens, so only when asked for and never
+ * in production, where output goes to logs others read.
+ */
+export function printsLinks(asked: boolean, nodeEnv: string | undefined): boolean {
+  return asked && nodeEnv !== "production";
+}

@@ -39,8 +39,10 @@ import {
   clinicOnReseed,
   clinicSeed,
   earlierReceptionName,
+  printsLinks,
   receptionName,
   reseeded,
+  seedPassword,
 } from "./seedRules.ts";
 
 /** Fixed ids, so a second run finds the rows it made the first time. */
@@ -499,7 +501,11 @@ async function seedClinic(sql: TransactionSql, upgrading: boolean): Promise<void
  * from exactly what the earlier seed wrote ("Empfang Lindenpark" becomes "Lindenpark Reception").
  */
 async function seedStaff(sql: TransactionSql): Promise<void> {
-  const passwordHash = await hashPassword(process.env.SEED_STAFF_PASSWORD || "tellmed-demo");
+  const chosen = seedPassword(process.env.SEED_STAFF_PASSWORD, process.env.NODE_ENV);
+
+  if (!chosen.ok) throw new Error(chosen.error);
+
+  const passwordHash = await hashPassword(chosen.password);
 
   const accounts = [
     ...staffAccounts.map((a) => ({ ...a, doctorId: null })),
@@ -996,7 +1002,9 @@ if (import.meta.main) {
       `${staffAccounts[1]?.email} (admin) and one per doctor (${doctors.map((d) => d.email).join(", ")})`,
   );
 
-  if (process.argv.includes("--links") || process.env.SEED_PRINT_LINKS === "true") {
+  const asked = process.argv.includes("--links") || process.env.SEED_PRINT_LINKS === "true";
+
+  if (printsLinks(asked, process.env.NODE_ENV)) {
     for (const p of patients) {
       // A developer may use these links long after the seed ran: 24 hours, not the texted 30 minutes.
       console.log(`${p.name}: /api/patient/link/${await createPatientLink(p.id, 24 * 60)}`);
