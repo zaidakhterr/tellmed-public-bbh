@@ -23,6 +23,8 @@ RUN pnpm install --frozen-lockfile --prod --filter @tellmed/server...
 
 FROM node:24-slim
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=8080
+# The base image's system packages with their security fixes as of the build.
+RUN apt-get update && apt-get upgrade -y && apt-get clean
 WORKDIR /app
 COPY --from=deps --chown=node:node /app ./
 COPY --chown=node:node apps/server/src apps/server/src

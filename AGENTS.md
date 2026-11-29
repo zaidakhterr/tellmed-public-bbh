@@ -24,7 +24,10 @@ The `journey` drive of the `verify-tellmed` skill proves it in one command.
   default to Gemini.
 - `apps/server`: Hono on Node. `src/index.ts` is the entry, `src/app.ts` mounts each area's chain
   with `.route()` in one chained expression, so `AppType` carries every route to the web client.
-  `GET /api/health` reports which partners have keys.
+  `GET /api/health` reports which partners have keys. Every answer, the web app's files included,
+  carries the headers of `src/securityHeaders.ts` (pure, tested): no sniffing, no framing by another
+  site, the referrer cut to the origin, and in production HTTPS only for this host. There is no
+  Content-Security-Policy yet.
 - `apps/web`: Vite, React, Tailwind, `react-router` in declarative mode. `src/App.tsx` holds the
   routes (the lazy screens come from `src/screens.tsx`, see Loading below), `src/Frame.tsx` the
   page frame with the language switcher, `src/api.ts` the typed client.
