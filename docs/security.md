@@ -312,15 +312,22 @@ are below. The fixes are on `main` since `d412412`.
 
 ### What happened in Aikido
 
-Each fixed, changed or reduced finding goes to Aikido's Retest with the commit and pull request
-named: 35 findings. Eleven are set aside as by design with a written reason: the ten By design rows
-above, plus the clinic name, which this page calls Reduced because the cleaning of the first review
-stands but nothing more was changed. None is flagged as a false positive. The patient-link replay
-finding was already closed by an earlier retest after [#22].
+Each fixed, changed or reduced finding went to Aikido's Retest with the commit and pull request
+named: 35 findings, after the patient-link replay finding, which an earlier retest had closed after
+[#22]. Aikido closed 28 of the 35, each about a minute after it was sent. It left seven open with
+no comment: the sign-in link, the database certificate, the two seed findings, patient facts in
+later prompts, the model's line and the emergency turn's draft. What is left of the first four is
+a switch or an option someone has to set (`SIGNIN_LINK_ON_SCREEN`, `DATABASE_TLS_INSECURE`, a seed
+run outside production, `--links`), each off by default and none of them set on the live demo; the
+other three are the Reduced rows above, with the bounds named there. Those seven were then set
+aside with a written reason each.
 
-Retest results, read from the retest log at 12:29 CET: the Critical sign-in link was sent to
-Retest at 12:24, its result pending; the log held no other row then. Retest results: see the
-coordinator.
+Eleven more were set aside as by design with a written reason: the ten By design rows above, plus
+the clinic name, which this page calls Reduced because the cleaning of the first review stands but
+nothing more was changed. None is flagged as a false positive.
+
+State on 29 Nov 2026 at 12:46 CET, read from Aikido: of the second review's 47 open findings, 29
+are closed by Aikido's own retest and 18 are set aside with a reason; none is open.
 
 ## What protects the app
 
