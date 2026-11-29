@@ -77,3 +77,13 @@ test("/api/patient/me answers 401 without a session", async () => {
 
   assert.equal(response.status, 401);
 });
+
+test("a body that is not JSON is a 400, not a 500", async () => {
+  const response = await app.request("/api/clinic/login", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: "{",
+  });
+
+  assert.equal(response.status, 400);
+});

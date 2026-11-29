@@ -1,7 +1,8 @@
-import { PartnerNotConfigured, partnerStatus } from "@tellmed/partners";
+import { partnerStatus } from "@tellmed/partners";
 import { Hono } from "hono";
 import { logger } from "hono/logger";
 import { inlineScriptHashes } from "./csp.ts";
+import { errorAnswer } from "./errorAnswer.ts";
 import { crossSiteGuard } from "./guard/crossSiteGuard.ts";
 import { addressLimits } from "./guard/limits.ts";
 import { printRedacted } from "./logRedact.ts";
@@ -45,14 +46,13 @@ export const app = new Hono()
   .route("/api/pins", pins)
   .route("/api/booking", booking)
   .route("/api/clinic", clinic)
+  // The full error goes to the log; the client gets `errorAnswer`'s words, never a database's.
   .onError((error, c) => {
-    if (error instanceof PartnerNotConfigured) {
-      return c.json({ error: error.message, partner: error.partner, missing: error.missing }, 503);
-    }
+    const answer = errorAnswer(error);
 
-    console.error(error);
+    if (answer.status >= 500 && answer.status !== 503) console.error(error);
 
-    return c.json({ error: error.message }, 500);
+    return c.json(answer.body, answer.status);
   });
 
 export type AppType = typeof app;
