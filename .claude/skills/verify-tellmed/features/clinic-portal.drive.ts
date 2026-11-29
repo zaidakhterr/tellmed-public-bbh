@@ -696,8 +696,15 @@ export default async function clinicPortal(ctx: DriveContext) {
 
     const one = await ctx.api(`/api/clinic/appointments/${emiliaAppointment}`);
     const marks = await ctx.api(`/api/pins/${emiliaIntake}`);
-    const unbooked = await ctx.api(`/api/pins/${ctx.run.openIntakeId}`);
+    // A fresh intake with no appointment (earlier drives may have booked the seeded open one).
+    const [fresh] = await ctx.query<{ id: string }>(
+      `insert into intakes (clinic_id, patient_id, language) select clinic_id, patient_id, 'en'
+         from intakes where id = $1 returning id::text`,
+      ctx.run.openIntakeId,
+    );
+    const unbooked = await ctx.api(`/api/pins/${fresh?.id}`);
 
+    await ctx.query("delete from intakes where id = $1", fresh?.id);
     ctx.expect(one.status === 200, `reception opens it, got ${one.status}`);
     ctx.expect(one.body?.appointment?.report != null, "with its report");
     ctx.expect(marks.status === 200, `reception reads its marks, got ${marks.status}`);

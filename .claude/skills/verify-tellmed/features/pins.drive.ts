@@ -232,8 +232,16 @@ export default async function pins(ctx: DriveContext) {
     await ctx.context.clearCookies();
     await ctx.signInStaff();
 
-    // Staff reach an intake only through an appointment: unbooked, its marks are a 404.
-    const unbooked = await ctx.api(`/api/pins/${intakeId}`);
+    // Staff reach an intake only through an appointment: unbooked, its marks are a 404. A fresh
+    // intake of the same patient (earlier drives may have booked the seeded open one).
+    const [fresh] = await ctx.query<{ id: string }>(
+      `insert into intakes (clinic_id, patient_id, language) select clinic_id, patient_id, 'en'
+         from intakes where id = $1 returning id::text`,
+      intakeId,
+    );
+    const unbooked = await ctx.api(`/api/pins/${fresh?.id}`);
+
+    await ctx.query("delete from intakes where id = $1", fresh?.id);
 
     ctx.record("staffReadUnbooked", unbooked.status);
     ctx.expect(
