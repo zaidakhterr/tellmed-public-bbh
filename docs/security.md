@@ -4,8 +4,8 @@ TellMed uses Aikido four ways: the Zen runtime firewall runs inside the live ser
 mode, the AI code review read the repository, the domain scan checks the live site
 (`https://tellmed.mlmaster.dev`), and an image scan checked the production container. They
 reported 76 findings: 45 from the AI review and 31 from the scanners (22 of those are one false
-alarm in developer scripts). Below they are 53 rows: 28 fixed with a test that proves it, 4 reduced
-with a test, 9 changed and checked another way, 6 by design (for three reasons), 3 not fixed,
+alarm in developer scripts). Below they are 53 rows: 29 fixed with a test that proves it, 4 reduced
+with a test, 9 changed and checked another way, 6 by design (for three reasons), 2 not fixed,
 2 false alarms and 1 that does not apply.
 
 Aikido's dashboard shows only counts; this page says what each finding was and what was done. The
@@ -75,15 +75,15 @@ never from the client.
 
 ### Headers, CSP and transport
 
-| Finding (Aikido's words)                                                | Severity | Verdict   | How                                                             | Proof                                                                                                                           |
-| ----------------------------------------------------------------------- | -------- | --------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Content Security Policy (CSP) header not set                            | Critical | Fixed     | An enforced CSP on every answer                                 | `csp.test.ts`, [#3]; cleared by the domain rescan                                                                               |
-| HSTS header is missing                                                  | High     | Fixed     | `max-age=31536000` in production                                | `securityHeaders.test.ts`, [#1]; cleared by the rescan                                                                          |
-| Missing Anti-clickjacking header                                        | Medium   | Fixed     | `X-Frame-Options: DENY`, `frame-ancestors 'none'`               | `securityHeaders.test.ts`, [#1]; cleared by the rescan                                                                          |
-| CSP config allows inline CSS                                            | Low      | Fixed     | `style-src 'self'`; sonner's run-time `<style>` ships as a file | `csp.test.ts`, `apps/web/build/sonnerStyles.test.ts`, [#14]; Aikido still listed it at 11:25, pending a rescan of the new build |
-| DATABASE_URL can disable TLS for remote Postgres connections            | Medium   | Fixed     | A remote host without TLS stops the server at start             | `packages/partners/src/postgres/tls.test.ts`, [#17]                                                                             |
-| Production Postgres connections do not authenticate the database server | Critical | Not fixed | See "Not fixed, and why"                                        | Rule: `postgres/tls.test.ts`, [#17]                                                                                             |
-| Image scan: two system packages behind on fixes                         | –        | Changed   | The image's last stage runs `apt-get upgrade` at build          | `Dockerfile` line 30, [#1]                                                                                                      |
+| Finding (Aikido's words)                                                | Severity | Verdict | How                                                                      | Proof                                                                                                                           |
+| ----------------------------------------------------------------------- | -------- | ------- | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| Content Security Policy (CSP) header not set                            | Critical | Fixed   | An enforced CSP on every answer                                          | `csp.test.ts`, [#3]; cleared by the domain rescan                                                                               |
+| HSTS header is missing                                                  | High     | Fixed   | `max-age=31536000` in production                                         | `securityHeaders.test.ts`, [#1]; cleared by the rescan                                                                          |
+| Missing Anti-clickjacking header                                        | Medium   | Fixed   | `X-Frame-Options: DENY`, `frame-ancestors 'none'`                        | `securityHeaders.test.ts`, [#1]; cleared by the rescan                                                                          |
+| CSP config allows inline CSS                                            | Low      | Fixed   | `style-src 'self'`; sonner's run-time `<style>` ships as a file          | `csp.test.ts`, `apps/web/build/sonnerStyles.test.ts`, [#14]; Aikido still listed it at 11:25, pending a rescan of the new build |
+| DATABASE_URL can disable TLS for remote Postgres connections            | Medium   | Fixed   | A remote host without TLS stops the server at start                      | `packages/partners/src/postgres/tls.test.ts`, [#17]                                                                             |
+| Production Postgres connections do not authenticate the database server | Critical | Fixed   | The live server checks the chain and host name against the instance's CA | `postgres/tls.test.ts` (in `packages/partners`), [#17]; live: verified connection, wrong host refused                           |
+| Image scan: two system packages behind on fixes                         | –        | Changed | The image's last stage runs `apt-get upgrade` at build                   | `Dockerfile` line 30, [#1]                                                                                                      |
 
 ### Logs and errors
 
@@ -153,6 +153,13 @@ What broke and was fixed:
 | Two pins saves at once mixed their marks                                                                | The intake row is locked first                                              | Live run: mixed 5 of 5 before, 0 of 5 after; no database test, [#18] |
 | `CF-Connecting-IP` was believed from any client, so a made-up value got a fresh rate limit              | Believed only when `CLIENT_ADDRESS_HEADER` names it                         | `guard/limits.test.ts`, `guard/rateLimit.test.ts`, [#19]             |
 
+Found by the same test and fixed after it:
+
+| Defect                                                                                     | Fix                                                    | Proof                                                                                   |
+| ------------------------------------------------------------------------------------------ | ------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| One sign-in link started a session on every open (748 rows in one run)                     | A patient keeps ten sessions; one more ends the oldest | Live run: 15 opens leave 10 rows, the first cookie answers 401; no database test, [#22] |
+| A hung model call held its intake: turns, finish and booking answered `busy` while it hung | Every model call is given up after 60 s                | Live run with a 40 ms limit: the call rejects, a streamed one ends; [#24]               |
+
 Load on one Node process, managed Postgres, 20 connections for 15 s:
 
 | Route                              | req/s | p50   | p99   | Errors |
@@ -169,10 +176,6 @@ once: 90 of 90 answered, p95 1.5 s.
 
 ## Not fixed, and why
 
-- **The database server's certificate is not verified on the live demo yet.** The connection is
-  encrypted, and a remote database without TLS stops the server ([#17]). Verifying needs the
-  instance's own CA, which only the provider's console offers; it turns on with
-  `DATABASE_CA_CERT`.
 - **A process lets five turns hold the turn lock at once.** The rest wait in rounds of about
   1.2 s, so about 80 turns at the same moment would reach the 20 s wait and get `busy`. Raising
   it needs a bigger database pool.
@@ -185,9 +188,8 @@ once: 90 of 90 answered, p95 1.5 s.
   only affects that patient's own intake.
 - **Staff emails stay unique across clinics**, because sign-in is by email alone. An admin learns
   nothing from adding one (see above), but may notice that the new row is missing.
-- **Not verified:** how many sessions one texted link can start in its 30 minutes since [#15]
-  (the stress test made 748 from one link before it), and a turn landing while `finish` runs
-  after [#13].
+- **Not run as a race test:** a turn landing while `finish` runs. Since [#13] both go through
+  the same queue and lock (`intake/early.test.ts` covers the queue in one process).
 
 ## What the review did not cover
 
@@ -242,7 +244,10 @@ Run on commit `ada737c`; results are added below when it finishes.
 - **The emergency phrase list cannot be switched off by the model.** It runs on every turn next
   to the model's yes/no check; either one sends the patient to the 112 page.
 - **Database TLS** (`packages/partners/src/postgres/tls.ts`, tested): a remote database always
-  gets TLS; with `DATABASE_CA_CERT` the certificate and host name are checked.
+  gets TLS; with `DATABASE_CA_CERT` the certificate and host name are checked. The live demo sets
+  it: its start-up log reads `database TLS: remote database, verified (DATABASE_CA_CERT)`, and
+  the same database addressed by its IP is refused (`ERR_TLS_CERT_ALTNAME_INVALID`). A fresh
+  clone without the variable connects encrypted only, with a warning.
 
 [#1]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/1
 [#3]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/3
@@ -256,3 +261,5 @@ Run on commit `ada737c`; results are added below when it finishes.
 [#17]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/17
 [#18]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/18
 [#19]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/19
+[#22]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/22
+[#24]: https://github.com/zaidakhterr/tellmed-public-bbh/pull/24

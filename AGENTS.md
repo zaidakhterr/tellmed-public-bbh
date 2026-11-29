@@ -21,7 +21,9 @@ The `journey` drive of the `verify-tellmed` skill proves it in one command.
   server turns into a 503.
 - `packages/partners/src/llm/`: model-agnostic helpers on the Vercel AI SDK (`object`,
   `objectStream` (partial objects as they arrive, then the whole), `classify`, `decide`). They
-  default to Gemini.
+  default to Gemini. No call waits longer than `modelTimeoutMs` (60 s; `timeoutMs` per call): a
+  timed-out call rejects with `TimeoutError`, a streamed one ends its partials and rejects its
+  output.
 - `apps/server`: Hono on Node. `src/index.ts` is the entry, `src/app.ts` mounts each area's chain
   with `.route()` in one chained expression, so `AppType` carries every route to the web client.
   `GET /api/health` reports which partners have keys. Every answer, the web app's files included,
@@ -526,7 +528,7 @@ patient, created, last seen, expiry) and sets that token as `tm_patient`; the pa
 `/c/<slug>` in full, as the old redirect did, so `tellmed.calling` still sends a patient who
 pressed Call into the intake. An expired or unknown link sends the page to
 `/c/<slug>?link=expired`, where the signed-out call screen says in one line that it expired and
-to enter the number again (`[data-testid="link-expired"]`; the marker then leaves the address). A session lasts 90 days; a use more than a day after its last renewal (`last_seen_at`, written
+to enter the number again (`[data-testid="link-expired"]`; the marker then leaves the address). A patient keeps ten sessions (`sessionsKept`; one more ends the oldest, in the insert's transaction). A session lasts 90 days; a use more than a day after its last renewal (`last_seen_at`, written
 only then) pushes its end and the cookie's 90 days out again. A `tm_patient` cookie from before
 sessions held a link token and finds no session: signed out. `POST /logout` deletes the session
 row and clears the cookie; signed out it answers 204 all the same, and it never touches

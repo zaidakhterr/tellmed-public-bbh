@@ -281,10 +281,11 @@ scripts that drew and checked it, with what a re-run needs, are in `f13-diagram/
   `SIGNIN_LINK_ON_SCREEN=true`, the link is shown on the screen, so whoever types a phone number
   gets that patient's session. A text from the live demo has reached a real phone, but delivery
   reports are not read, so a text the carrier drops goes unnoticed.
-- **The database's certificate is not verified on the live demo yet.** A remote database always
-  gets TLS, but the provider signs each instance with its own CA; verification turns on with
-  `DATABASE_CA_CERT` once that CA is set. [docs/security.md](docs/security.md) has this and every
-  other finding of Aikido's review and scans.
+- **The database's certificate is checked only where its CA is set.** A remote database always
+  gets TLS, and the live demo also verifies the server (`DATABASE_CA_CERT`). The provider signs
+  each instance with its own CA, so a fresh clone without the variable connects encrypted only,
+  with a warning. [docs/security.md](docs/security.md) has this and every other finding of
+  Aikido's review and scans.
 - **Voice is the least proven part.** Its automated checks run in headless Chrome with a fake
   microphone, and the rule for when a turn ends is tested on recorded sessions. Whether a phone's
   echo cancellation keeps the assistant from hearing itself is not tested. The microphone gate
