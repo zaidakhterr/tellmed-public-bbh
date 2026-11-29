@@ -46,24 +46,6 @@ async function clinicBySlug(slug: string): Promise<Clinic | undefined> {
   return rows[0];
 }
 
-/** One patient per phone per clinic: the existing one, or a new one. */
-async function patientForPhone(clinicId: string, phone: string, language: string): Promise<string> {
-  const rows = await withSql(
-    (sql) => sql<{ id: string }[]>`
-      insert into patients (clinic_id, phone, language)
-      values (${clinicId}, ${phone}, ${language})
-      on conflict (clinic_id, phone) do update set phone = excluded.phone
-      returning id
-    `,
-  );
-
-  const [row] = rows;
-
-  if (!row) throw new Error("patient not saved");
-
-  return row.id;
-}
-
 /**
  * The patient's newest open intake, or a new one in `language`. One transaction that locks the
  * patient's row first, so two requests at once wait in turn and get the same intake.
@@ -189,13 +171,12 @@ export const patient = new Hono()
     // No text possible and no link on screen: answer before any row is written.
     if (!linkCanGo(delivery)) return c.json({ texted: false } satisfies StartAnswer);
 
-    const patientId = await patientForPhone(found.id, phone, body.language);
-
-    // Counted and stored in one transaction: no link past five live ones, none for a held text.
+    // One transaction: the patient found or added, counted, the link stored. No link past five
+    // live ones, none for a held text, and then no new patient row either.
     const made = await requestPatientLink({
-      patientId,
       clinicId: found.id,
       phone,
+      language: body.language,
       ...delivery,
     });
 

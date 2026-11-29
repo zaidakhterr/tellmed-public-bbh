@@ -4,18 +4,21 @@ import { admitLink, keepExpiredMs, type LinkAdmission, type LinkAsk } from "./li
 import { smsLimits } from "./smsCap.ts";
 
 export type LinkRequest = Omit<LinkAsk, "live" | "toNumber" | "total"> & {
-  patientId: string;
   clinicId: string;
   phone: string;
+  /** The language a new patient row starts with. */
+  language: string;
   tokenHash: string;
   expiresAt: Date;
 };
 
 /**
- * Counts and, when `admitLink` allows it, adds the link, in one transaction under one advisory
- * lock, so two server processes (or a restart) can't both pass the cap. Rows that expired over a
- * day ago go first, so the table stays bounded. Answers whether the link was made and whether it
- * may be texted; the text itself goes out after the commit.
+ * Finds or adds the patient for the clinic and phone, counts and, when `admitLink` allows it, adds
+ * the link, in one transaction under one advisory lock, so two server processes (or a restart)
+ * can't both pass the cap. A patient row this request added goes again when no link is made, so a
+ * refused `/start` leaves nothing behind. Rows that expired over a day ago go first, so the table
+ * stays bounded. Answers whether the link was made and whether it may be texted; the text itself
+ * goes out after the commit.
  */
 export async function admitPatientLink(request: LinkRequest): Promise<LinkAdmission> {
   return withSql((sql) =>
@@ -23,10 +26,20 @@ export async function admitPatientLink(request: LinkRequest): Promise<LinkAdmiss
       await tx`select pg_advisory_xact_lock(hashtext('tellmed.patient_links'))`;
       await tx`delete from patient_links where expires_at < now() - (${keepExpiredMs} * interval '1 millisecond')`;
 
+      // `xmax = 0`: the row was inserted by this statement, not found.
+      const [patient] = await tx<{ id: string; created: boolean }[]>`
+        insert into patients (clinic_id, phone, language)
+        values (${request.clinicId}, ${request.phone}, ${request.language})
+        on conflict (clinic_id, phone) do update set phone = excluded.phone
+        returning id, (xmax = 0) as created
+      `;
+
+      if (!patient) throw new Error("patient not saved");
+
       const [counts] = await tx<{ live: number; toNumber: number; total: number }[]>`
         select
           (select count(*)::int from patient_links
-            where patient_id = ${request.patientId} and expires_at > now()) as live,
+            where patient_id = ${patient.id} and expires_at > now()) as live,
           (select count(*)::int from patient_links l join patients p on p.id = l.patient_id
             where p.phone = ${request.phone}
               and l.created_at > now() - (${smsLimits.perNumberMs} * interval '1 millisecond')) as "toNumber",
@@ -47,7 +60,9 @@ export async function admitPatientLink(request: LinkRequest): Promise<LinkAdmiss
 
       if (admitted.create) {
         await tx`insert into patient_links (token_hash, patient_id, expires_at)
-                 values (${request.tokenHash}, ${request.patientId}, ${request.expiresAt})`;
+                 values (${request.tokenHash}, ${patient.id}, ${request.expiresAt})`;
+      } else if (patient.created) {
+        await tx`delete from patients where id = ${patient.id}`;
       }
 
       return admitted;
