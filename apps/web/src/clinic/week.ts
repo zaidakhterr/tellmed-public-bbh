@@ -31,9 +31,20 @@ export function isDay(day: string): boolean {
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === day;
 }
 
-/** The Monday of the week `?week=` asks for; anything that is not a real date is this week. */
+/** The years `?week=` may name; the week's last day of 9999 would already be in year 10000. */
+const firstYear = 1970;
+const lastYear = 2100;
+
+/**
+ * The Monday of the week `?week=` asks for; anything that is not a real date from 1970 to 2100 is
+ * this week.
+ */
 export function askedMonday(asked: string | null, today: string): string {
-  return asked !== null && isDay(asked) ? mondayOf(asked) : mondayOf(today);
+  if (asked === null || !isDay(asked)) return mondayOf(today);
+
+  const year = Number(asked.slice(0, 4));
+
+  return year >= firstYear && year <= lastYear ? mondayOf(asked) : mondayOf(today);
 }
 
 export function weekDays(monday: string): string[] {
