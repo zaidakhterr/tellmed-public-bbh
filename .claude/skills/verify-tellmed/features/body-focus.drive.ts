@@ -21,7 +21,7 @@ export default async function bodyFocus(ctx: DriveContext) {
     await ctx.step(`"${each.location}" opens on ${each.region}`, async () => {
       const [row] = await ctx.query<{ id: string }>(
         `insert into intakes (clinic_id, patient_id, status, language, facts)
-         select clinic_id, patient_id, 'completed', 'en', jsonb_build_object('location', $2::text)
+         select clinic_id, patient_id, 'open', 'en', jsonb_build_object('location', $2::text)
          from intakes where id = $1 returning id`,
         ctx.run.openIntakeId,
         each.location,
