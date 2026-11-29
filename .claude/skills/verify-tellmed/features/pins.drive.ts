@@ -74,6 +74,9 @@ export default async function pins(ctx: DriveContext) {
   ctx.expect(Boolean(intakeId), "the seed printed an open intake id");
 
   await ctx.step("Sara opens her intake's body picture", async () => {
+    // The booking drive may have closed this intake earlier in the same run, and a closed
+    // intake's marks are read-only: this drive is about an open one.
+    await ctx.query("update intakes set status = 'open' where id = $1", intakeId);
     await ctx.signInPatient("Sara Yilmaz");
     await ctx.go(`/dev/pins?intake=${intakeId}`);
     await pinsBox.waitFor();
