@@ -117,11 +117,23 @@ export function limitsOn(setting: string | undefined): boolean {
 }
 
 /**
- * The client's address: Cloudflare's `CF-Connecting-IP` when present (the live demo sits behind
- * Cloudflare), else the socket's. Cut to 64 characters, so a key can't be made huge.
+ * The name of the header a proxy in front of the server writes the client's address into, from
+ * `CLIENT_ADDRESS_HEADER` (`CF-Connecting-IP` behind Cloudflare). Unset or not a header name:
+ * none, and the socket's address counts. A client can send any header, so the server believes
+ * one only when the deployment says a proxy sets it and nothing reaches the server past it.
  */
-export function clientAddress(cfConnectingIp: string | undefined, socket: string | undefined) {
-  const address = cfConnectingIp?.trim() || socket || "unknown";
+export function addressHeader(setting: string | undefined): string | undefined {
+  const name = setting?.trim().toLowerCase() ?? "";
+
+  return /^[a-z0-9-]{1,64}$/.test(name) ? name : undefined;
+}
+
+/**
+ * The client's address: the proxy's header when the deployment names one and it has a value,
+ * else the socket's. Cut to 64 characters, so a key can't be made huge.
+ */
+export function clientAddress(fromProxy: string | undefined, socket: string | undefined) {
+  const address = fromProxy?.trim() || socket || "unknown";
 
   return address.slice(0, 64);
 }

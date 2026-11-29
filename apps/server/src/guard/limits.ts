@@ -6,9 +6,19 @@
 import { getConnInfo } from "@hono/node-server/conninfo";
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
-import { clientAddress, createLimiter, type Limit, limitsOn, rateLimits } from "./rateLimit.ts";
+import {
+  addressHeader,
+  clientAddress,
+  createLimiter,
+  type Limit,
+  limitsOn,
+  rateLimits,
+} from "./rateLimit.ts";
 
-/** The address a request came from: `CF-Connecting-IP`, else the socket's. */
+/**
+ * The address a request came from: the header `CLIENT_ADDRESS_HEADER` names (set by the proxy in
+ * front), else the socket's. Without the variable no header is believed.
+ */
 export function addressOf(c: Context): string {
   let socket: string | undefined;
 
@@ -19,7 +29,9 @@ export function addressOf(c: Context): string {
     socket = undefined;
   }
 
-  return clientAddress(c.req.header("cf-connecting-ip"), socket);
+  const header = addressHeader(process.env.CLIENT_ADDRESS_HEADER);
+
+  return clientAddress(header ? c.req.header(header) : undefined, socket);
 }
 
 type Limiter = ReturnType<typeof createLimiter>;
