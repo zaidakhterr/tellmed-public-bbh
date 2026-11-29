@@ -1,5 +1,6 @@
 /** Queries behind sign-in: patient links and sessions, staff sessions and staff lookup. */
 import { withSql } from "@tellmed/partners/postgres";
+import { sessionsKept } from "../patient/sessionRules.ts";
 import { patientAgeSql } from "./patientAge.ts";
 
 export type PatientSession = {
@@ -65,7 +66,10 @@ export async function linkByHash(tokenHash: string): Promise<PatientLink | undef
   return rows[0];
 }
 
-/** Starts a session; sessions of the patient that have ended go at the same time. */
+/**
+ * Starts a session. Sessions of the patient that have ended go at the same time, and so do all
+ * but the newest `sessionsKept` (`patient/sessionRules.ts`), the new one among them.
+ */
 export async function insertPatientSession(
   patientId: string,
   tokenHash: string,
@@ -76,6 +80,14 @@ export async function insertPatientSession(
       await tx`delete from patient_sessions where patient_id = ${patientId} and expires_at <= now()`;
       await tx`insert into patient_sessions (token_hash, patient_id, expires_at)
                values (${tokenHash}, ${patientId}, ${expiresAt})`;
+      await tx`delete from patient_sessions
+               where patient_id = ${patientId}
+                 and token_hash not in (
+                   select token_hash from patient_sessions
+                   where patient_id = ${patientId}
+                   order by created_at desc, token_hash
+                   limit ${sessionsKept}
+                 )`;
     }),
   );
 }

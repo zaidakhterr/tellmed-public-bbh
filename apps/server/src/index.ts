@@ -55,7 +55,18 @@ console.log(
 // A database URL that would skip TLS for a remote host stops the server here, with its reason.
 postgres.checkDatabaseTls();
 
-serve({ fetch: servesWeb ? withWeb.fetch : app.fetch, port, hostname }, () => {
+// A whole request, its body included, has a minute to arrive (Node allows 300 s): a client that
+// trickles a body can't hold a connection for longer. Answers, streamed ones too, are not timed.
+const requestTimeoutMs = 60_000;
+
+const server = {
+  fetch: servesWeb ? withWeb.fetch : app.fetch,
+  port,
+  hostname,
+  serverOptions: { requestTimeout: requestTimeoutMs },
+};
+
+serve(server, () => {
   console.log(`server on http://${hostname}:${port}`);
   console.table(partnerStatus());
 });

@@ -15,6 +15,12 @@ export const sessionDays = 90;
 /** A use this long after the last renewal pushes the session's end out again. */
 export const renewAfterMs = day;
 
+/**
+ * A patient keeps this many sessions (phones and browsers signed in at once). One more ends the
+ * oldest, so a link opened again and again can't fill the table.
+ */
+export const sessionsKept = 10;
+
 export function linkExpiry(madeAt: Date, minutes: number = linkMinutes): Date {
   return new Date(madeAt.getTime() + minutes * minute);
 }
