@@ -59,6 +59,10 @@ export const schemas = {
     DATABASE_CA_CERT: optional,
     // Exactly "true": connect to a remote database without verifying it (logged as a warning).
     DATABASE_TLS_INSECURE: optional,
+    // Read by the TLS rule only: postgres.js connects to PGHOST when the URL names no host, and
+    // in production a remote database is always verified.
+    PGHOST: optional,
+    NODE_ENV: optional,
   }),
   espresso: z.object({
     ESPRESSO_API_KEY: required,
