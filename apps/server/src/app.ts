@@ -1,6 +1,7 @@
 import { PartnerNotConfigured, partnerStatus } from "@tellmed/partners";
 import { Hono } from "hono";
 import { logger } from "hono/logger";
+import { inlineScriptHashes } from "./csp.ts";
 import { booking } from "./routes/booking.ts";
 import { clinic } from "./routes/clinic.ts";
 import { intake } from "./routes/intake.ts";
@@ -8,8 +9,12 @@ import { patient } from "./routes/patient.ts";
 import { pins } from "./routes/pins.ts";
 import { voice } from "./routes/voice.ts";
 import { securityHeaders } from "./securityHeaders.ts";
+import { builtIndexHtml } from "./webBuild.ts";
 
-const sent = Object.entries(securityHeaders(process.env.NODE_ENV === "production"));
+// The policy allows the inline scripts of the index.html this server serves, by hash.
+const sent = Object.entries(
+  securityHeaders(process.env.NODE_ENV === "production", inlineScriptHashes(builtIndexHtml())),
+);
 
 /**
  * One chained expression, so `AppType` carries every path and payload to the

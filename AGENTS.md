@@ -26,8 +26,14 @@ The `journey` drive of the `verify-tellmed` skill proves it in one command.
   with `.route()` in one chained expression, so `AppType` carries every route to the web client.
   `GET /api/health` reports which partners have keys. Every answer, the web app's files included,
   carries the headers of `src/securityHeaders.ts` (pure, tested): no sniffing, no framing by another
-  site, the referrer cut to the origin, and in production HTTPS only for this host. There is no
-  Content-Security-Policy yet.
+  site, the referrer cut to the origin, and in production HTTPS only for this host. They include an
+  enforced Content-Security-Policy (`src/csp.ts`, pure, tested): everything from this origin; the
+  inline scripts of the built `index.html` by SHA-256, read from the build when the server starts
+  (`src/webBuild.ts`), so a rebuild needs a restart; `blob:` in `script-src` for the capture
+  worklet; `wss://api.gradium.ai` for speech; inline styles (sonner's `<style>`); no frames,
+  objects, eval or other hosts. It fits the build only (Vite's HTML never gets it). A new inline
+  script in `index.html` is hashed by itself; a new host, worker, font, `data:` image or iframe
+  needs a line in `csp.ts`.
 - `apps/web`: Vite, React, Tailwind, `react-router` in declarative mode. `src/App.tsx` holds the
   routes (the lazy screens come from `src/screens.tsx`, see Loading below), `src/Frame.tsx` the
   page frame with the language switcher, `src/api.ts` the typed client.
