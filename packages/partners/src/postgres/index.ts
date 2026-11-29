@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import postgres from "postgres";
-import { env, lazy } from "../env.ts";
+import { env, isConfigured, lazy } from "../env.ts";
+import { caText, type TlsPlan, tlsPlan } from "./tls.ts";
 
 /**
  * ClickHouse Managed Postgres, or any Postgres: the app's data (clinics,
@@ -19,13 +21,45 @@ export function schemaName(): string {
   return name;
 }
 
-function connect() {
-  const url = new URL(env.postgres().DATABASE_URL);
-  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+/**
+ * The TLS plan for the configured database (`tls.ts`): TLS for every remote
+ * host, verified once DATABASE_CA_CERT names its CA.
+ */
+export function databaseTls(): TlsPlan {
+  const vars = env.postgres();
 
-  return postgres(url.href, {
-    // Managed Postgres only accepts TLS, so default to it when the URL has no sslmode.
-    ssl: url.searchParams.has("sslmode") || local ? undefined : "require",
+  const ca = caText({ caCert: vars.DATABASE_CA_CERT, url: vars.DATABASE_URL }, (path) =>
+    readFileSync(path, "utf8"),
+  );
+
+  if (!ca.ok) return ca;
+
+  return tlsPlan({ url: vars.DATABASE_URL, ca: ca.ca, insecure: vars.DATABASE_TLS_INSECURE });
+}
+
+/**
+ * Check the database's TLS settings at start: a refused setting throws with its
+ * reason, an insecure one logs its warning. Without DATABASE_URL it does nothing.
+ */
+export function checkDatabaseTls(log: (line: string) => void = console.log): void {
+  if (!isConfigured("postgres")) return;
+
+  const plan = databaseTls();
+
+  if (!plan.ok) throw new Error(`database TLS refused: ${plan.error}`);
+
+  if (plan.warning) console.warn(`warning: ${plan.warning}`);
+
+  log(`database TLS: ${plan.describe}`);
+}
+
+function connect() {
+  const plan = databaseTls();
+
+  if (!plan.ok) throw new Error(`database TLS refused: ${plan.error}`);
+
+  return postgres(plan.url, {
+    ssl: plan.ssl,
     max: 10,
     idle_timeout: 20,
     connect_timeout: 10,

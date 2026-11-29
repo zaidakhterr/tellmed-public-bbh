@@ -1,0 +1,221 @@
+/**
+ * How the app's database connection uses TLS, decided from the URL and two
+ * switches. Pure: the caller reads the env and any certificate file.
+ *
+ * - A local database (localhost, 127.0.0.1, ::1, a unix socket) gets what its
+ *   URL asks for, plain by default.
+ * - Any other host always gets TLS: a mode that may send plain text
+ *   (`disable`, `allow`, `prefer`) is refused. With DATABASE_CA_CERT set it is
+ *   verified, chain and host name, whatever the URL's sslmode says; so is
+ *   `sslmode=verify-ca` or `verify-full` (on Node's public roots without a CA).
+ *   Otherwise it is encrypted without checking the server, with a warning: a
+ *   managed database signed by its own CA can't be verified without that CA.
+ * - `DATABASE_TLS_INSECURE=true` is the one way round that for a remote host:
+ *   encrypted without checking the server (or plain for `sslmode=disable`),
+ *   with a warning.
+ */
+
+/** What postgres.js takes as `ssl`: false is plain text, the object goes to `tls.connect`. */
+export type TlsSetting =
+  | false
+  | "require"
+  | "prefer"
+  | "allow"
+  | { rejectUnauthorized: true; ca?: string };
+
+export type TlsPlan =
+  | {
+      ok: true;
+      /** The URL without the TLS parameters, which the plan has taken over. */
+      url: string;
+      ssl: TlsSetting;
+      /** One line for the start-up log. */
+      describe: string;
+      warning?: string;
+    }
+  | { ok: false; error: string };
+
+export type TlsInput = {
+  /** DATABASE_URL. */
+  url: string;
+  /** The CA certificate(s) as PEM text, already read from DATABASE_CA_CERT or the URL's sslrootcert. */
+  ca?: string;
+  /** DATABASE_TLS_INSECURE. */
+  insecure?: string;
+};
+
+const localHosts = new Set(["localhost", "127.0.0.1", "[::1]", "::1"]);
+
+/** Parameters the plan reads and removes, so postgres.js never acts on them itself. */
+const tlsParams = ["sslmode", "ssl", "sslrootcert"];
+
+const modes = new Set(["disable", "allow", "prefer", "require", "verify-ca", "verify-full"]);
+
+/** Only an exact "true" turns verification off: a typo keeps it on. */
+export function insecureOn(value?: string): boolean {
+  return value?.trim() === "true";
+}
+
+/** A unix socket, or a host on this machine. */
+export function isLocal(url: URL): boolean {
+  const socket = url.searchParams.get("host");
+
+  if (socket?.startsWith("/")) return true;
+
+  return url.hostname === "" || localHosts.has(url.hostname.toLowerCase());
+}
+
+/** `sslmode`, or postgres.js's own `ssl`, lower-cased; undefined when neither is there. */
+function askedMode(url: URL): string | undefined {
+  const mode = url.searchParams.get("sslmode") ?? url.searchParams.get("ssl");
+  const lower = mode?.trim().toLowerCase();
+
+  if (lower === "false") return "disable";
+
+  if (lower === "true") return "require";
+
+  return lower || undefined;
+}
+
+export function tlsPlan(input: TlsInput): TlsPlan {
+  let url: URL;
+
+  try {
+    url = new URL(input.url);
+  } catch {
+    // Never echo the URL: it holds the password.
+    return { ok: false, error: "DATABASE_URL is not a valid URL" };
+  }
+
+  const mode = askedMode(url);
+
+  if (mode !== undefined && !modes.has(mode))
+    return { ok: false, error: `DATABASE_URL has an unknown sslmode "${mode}"` };
+
+  for (const param of tlsParams) url.searchParams.delete(param);
+
+  const href = url.href;
+
+  const verify: TlsSetting = input.ca
+    ? { rejectUnauthorized: true, ca: input.ca }
+    : { rejectUnauthorized: true };
+
+  const trust = input.ca ? "DATABASE_CA_CERT" : "Node's public roots";
+
+  if (isLocal(url)) {
+    if (mode === undefined || mode === "disable")
+      return { ok: true, url: href, ssl: false, describe: "local database, plain" };
+
+    if (mode === "verify-ca" || mode === "verify-full")
+      return { ok: true, url: href, ssl: verify, describe: `local database, verified (${trust})` };
+
+    const asked: TlsSetting = mode === "prefer" || mode === "allow" ? mode : "require";
+
+    return { ok: true, url: href, ssl: asked, describe: `local database, sslmode=${asked}` };
+  }
+
+  if (insecureOn(input.insecure)) {
+    if (mode === "disable")
+      return {
+        ok: true,
+        url: href,
+        ssl: false,
+        describe: "remote database, plain",
+        warning:
+          "DATABASE_TLS_INSECURE=true and sslmode=disable: database traffic goes unencrypted",
+      };
+
+    return {
+      ok: true,
+      url: href,
+      ssl: "require",
+      describe: "remote database, encrypted, server not verified",
+      warning:
+        "DATABASE_TLS_INSECURE=true: the database server's certificate is not checked, so anyone on the path can pose as it",
+    };
+  }
+
+  if (mode === "disable" || mode === "allow" || mode === "prefer")
+    return {
+      ok: false,
+      error: `DATABASE_URL asks for sslmode=${mode}, which can talk to a remote database without TLS. Use sslmode=require or verify-full (or none), or set DATABASE_TLS_INSECURE=true to accept it.`,
+    };
+
+  if (input.ca || mode === "verify-ca" || mode === "verify-full")
+    return { ok: true, url: href, ssl: verify, describe: `remote database, verified (${trust})` };
+
+  return {
+    ok: true,
+    url: href,
+    ssl: "require",
+    describe: "remote database, encrypted, server not verified",
+    warning:
+      "the database server's certificate is not checked: set DATABASE_CA_CERT to the CA it is signed with",
+  };
+}
+
+/**
+ * The certificate blocks of a PEM text, each rewrapped at 64 columns. Accepts
+ * the file as downloaded, the same text on one line (`docker --env-file` takes
+ * no line breaks) and `\n` written as two characters. Undefined when no block
+ * is there.
+ */
+export function pemCertificates(text: string): string | undefined {
+  const flat = text.replaceAll("\\n", "\n");
+
+  const blocks = [
+    ...flat.matchAll(/-----BEGIN CERTIFICATE-----([\sA-Za-z0-9+/=]*?)-----END CERTIFICATE-----/g),
+  ];
+
+  if (blocks.length === 0) return undefined;
+
+  return blocks
+    .map((block) => {
+      const body = (block[1] ?? "").replaceAll(/\s/g, "");
+      const lines = body.match(/.{1,64}/g) ?? [];
+
+      return ["-----BEGIN CERTIFICATE-----", ...lines, "-----END CERTIFICATE-----"].join("\n");
+    })
+    .join("\n")
+    .concat("\n");
+}
+
+/**
+ * Where the CA comes from: DATABASE_CA_CERT (PEM text or a file path), else the
+ * URL's `sslrootcert` (a path, as the provider's console writes it; `system`
+ * means Node's roots). `read` reads a file.
+ */
+export function caText(
+  options: { caCert?: string; url: string },
+  read: (path: string) => string,
+): { ok: true; ca?: string } | { ok: false; error: string } {
+  let rootCert: string | null = null;
+
+  try {
+    rootCert = new URL(options.url).searchParams.get("sslrootcert");
+  } catch {
+    rootCert = null;
+  }
+
+  const fromUrl = rootCert && rootCert !== "system" ? rootCert : undefined;
+  const source = options.caCert?.trim() || fromUrl;
+  const name = options.caCert?.trim() ? "DATABASE_CA_CERT" : "sslrootcert";
+
+  if (!source) return { ok: true };
+
+  let text = source;
+
+  if (!source.includes("-----BEGIN")) {
+    try {
+      text = read(source);
+    } catch {
+      return { ok: false, error: `${name} names a file that can't be read` };
+    }
+  }
+
+  const ca = pemCertificates(text);
+
+  if (!ca) return { ok: false, error: `${name} holds no PEM certificate` };
+
+  return { ok: true, ca };
+}
