@@ -15,7 +15,7 @@ medical advice, and it has not been assessed for clinical use or data-protection
 - Clinic side: <https://tellmed.mlmaster.dev/clinic>. Press the floating **Demo** button and pick
   an account (reception, admin or one of four doctors); no password is needed.
 - Body atlas playground: <https://tellmed.mlmaster.dev/atlas/playground/>. The newest atlas F13
-  Espresso drew; zoom in to see every structure named.
+  Espresso drew; zoom in to see the structures named.
 
 The demo clinic "Lindenpark Clinic", its doctors and staff, and the patients and reports it
 starts with are fictional. Anyone can open the demo and add to it, and anyone can read what was
@@ -72,7 +72,7 @@ optionally one picture, with one SVG. The drawings are saved as files in `f13-di
 never draws a body while it runs. Where a patient points, what the picture zooms to and what the
 clinic reads under each mark all come from the part names inside those drawings.
 
-![The atlas playground zoomed on the knees: skeleton and muscles drawn by F13, each structure named, a pin on the right knee, unchecked tiles in dashed frames](docs/img/atlas-playground.webp)
+![The atlas playground zoomed on the knees: skeleton and muscles drawn by F13, the structures named, a pin on the right knee, unchecked tiles in dashed frames](docs/img/atlas-playground.webp)
 
 ### What F13 drew
 
@@ -155,8 +155,9 @@ within 2. The body is 481.2 units tall, so 3 units is about 1 cm on the body.
   `Retry-After`, and a 502 or 504, at most 3 attempts in all; a 422 means F13 found nothing to
   draw in the words.
 - **What did not work.** A whole body asked for in words: slow, no names, not on the frame. The
-  photo variants did not line up with the frame. Our one probe with a whole-body reference
-  picture came back as 50 paths and no named part. A key works for 48 hours; since the drawings
+  photo variants did not line up with the frame. One early probe with a whole-body reference
+  picture (a screenshot of the atlas page) came back as 50 paths and no named part; it was not
+  followed up, and the atlas used tiles instead. A key works for 48 hours; since the drawings
   are saved as files, only new drawings depend on it.
 - **Limits.** Checked against a 3D atlas only; no clinician has reviewed the drawings. One adult
   male pose. Most of v2's muscle tiles are unchecked (front 12 of 28, back 3 of 24) and the
