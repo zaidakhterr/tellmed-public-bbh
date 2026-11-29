@@ -24,5 +24,12 @@ test("an API answer carries the headers, a 404 included", async () => {
 
     assert.equal(response.headers.get("X-Frame-Options"), "DENY", path);
     assert.equal(response.headers.get("X-Content-Type-Options"), "nosniff", path);
+    assert.match(response.headers.get("Content-Security-Policy") ?? "", /frame-ancestors 'none'/);
   }
+});
+
+test("the policy is sent, with the given inline scripts' hashes", () => {
+  const policy = securityHeaders(true, ["'sha256-x'"])["Content-Security-Policy"];
+
+  assert.match(policy, /script-src 'self' 'sha256-x' blob:/);
 });

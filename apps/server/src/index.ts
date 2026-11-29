@@ -1,19 +1,16 @@
 /** Node entry: local dev, `pnpm start` and the container image. */
 import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { partnerStatus } from "@tellmed/partners";
 import { Hono } from "hono";
 import { app } from "./app.ts";
+import { webDist, webIndex } from "./webBuild.ts";
 
 const port = Number(process.env.PORT || 8787);
 const hostname = process.env.HOST || "127.0.0.1";
 
 // After `pnpm build` the server also serves the web app, so one port carries everything.
-const webDist = fileURLToPath(new URL("../../web/dist", import.meta.url));
-const webIndex = join(webDist, "index.html");
 const servesWeb = existsSync(webIndex);
 
 const withWeb = new Hono()
