@@ -4,8 +4,8 @@ TellMed uses Aikido four ways: the Zen runtime firewall runs inside the live ser
 mode, the AI code review read the repository, the domain scan checks the live site
 (`https://tellmed.mlmaster.dev`), and an image scan checked the production container. They
 reported 76 findings: 45 from the AI review and 31 from the scanners (22 of those are one false
-alarm in a test script). Below they are 53 rows: 29 fixed with a test that proves it, 4 reduced
-with a test, 8 changed and checked another way, 6 by design (for three reasons), 3 not fixed,
+alarm in developer scripts). Below they are 53 rows: 28 fixed with a test that proves it, 4 reduced
+with a test, 9 changed and checked another way, 6 by design (for three reasons), 3 not fixed,
 2 false alarms and 1 that does not apply.
 
 Aikido's dashboard shows only counts; this page says what each finding was and what was done. The
@@ -31,7 +31,7 @@ the row. **Not fixed** rows are explained further down.
 | SMS cap can be bypassed across processes or instance restarts                                             | Medium   | Changed   | Counted in Postgres in the insert's transaction, under one advisory lock                       | Rule: `patient/smsCap.test.ts`, `patient/linkRules.test.ts`; across processes: a live run of 10 at once (3 texted), [#15] |
 | Unauthenticated patient-start permits arbitrary clinic-branded SMS delivery                               | Medium   | Reduced   | 3 texts per number in 10 min, 60 per clinic in an hour, 120 starts per address in 10 min       | `patient/smsCap.test.ts`, `guard/limits.test.ts`, [#12], [#15]                                                            |
 | Unauthenticated patient sessions permit repeated model-backed work and resource exhaustion                | Medium   | Reduced   | Each intake's turns are capped; writes are limited per address                                 | `intake/limits.test.ts`, `guard/rateLimit.test.ts`, [#12], [#13]                                                          |
-| Any patient or staff session can obtain unmetered Gradium browser credentials                             | Medium   | Fixed     | 120 speech tokens per session in 10 min                                                        | `guard/rateLimit.test.ts`, [#12]                                                                                          |
+| Any patient or staff session can obtain unmetered Gradium browser credentials                             | Medium   | Changed   | 120 speech tokens per session in 10 min                                                        | The limit table: `guard/rateLimit.test.ts`; the route using it: not in a test, [#12]                                      |
 | Authenticated users can exhaust the shared Gradium realtime-session capacity                              | Medium   | Not fixed | See "Not fixed, and why"                                                                       | –                                                                                                                         |
 
 The sessions themselves: a link from the text is good for 30 minutes and starts a session of its
@@ -75,15 +75,15 @@ never from the client.
 
 ### Headers, CSP and transport
 
-| Finding (Aikido's words)                                                | Severity | Verdict   | How                                                             | Proof                                                                                     |
-| ----------------------------------------------------------------------- | -------- | --------- | --------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| Content Security Policy (CSP) header not set                            | Critical | Fixed     | An enforced CSP on every answer                                 | `csp.test.ts`, [#3]; cleared by the domain rescan                                         |
-| HSTS header is missing                                                  | High     | Fixed     | `max-age=31536000` in production                                | `securityHeaders.test.ts`, [#1]; cleared by the rescan                                    |
-| Missing Anti-clickjacking header                                        | Medium   | Fixed     | `X-Frame-Options: DENY`, `frame-ancestors 'none'`               | `securityHeaders.test.ts`, [#1]; cleared by the rescan                                    |
-| CSP config allows inline CSS                                            | Low      | Fixed     | `style-src 'self'`; sonner's run-time `<style>` ships as a file | `csp.test.ts`, `apps/web/build/sonnerStyles.test.ts`, [#14]; the rescan has not run since |
-| DATABASE_URL can disable TLS for remote Postgres connections            | Medium   | Fixed     | A remote host without TLS stops the server at start             | `packages/partners/src/postgres/tls.test.ts`, [#17]                                       |
-| Production Postgres connections do not authenticate the database server | Critical | Not fixed | See "Not fixed, and why"                                        | Rule: `postgres/tls.test.ts`, [#17]                                                       |
-| Image scan: two system packages behind on fixes                         | –        | Changed   | The image's last stage runs `apt-get upgrade` at build          | Build log, [#1]                                                                           |
+| Finding (Aikido's words)                                                | Severity | Verdict   | How                                                             | Proof                                                                                                                           |
+| ----------------------------------------------------------------------- | -------- | --------- | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Content Security Policy (CSP) header not set                            | Critical | Fixed     | An enforced CSP on every answer                                 | `csp.test.ts`, [#3]; cleared by the domain rescan                                                                               |
+| HSTS header is missing                                                  | High     | Fixed     | `max-age=31536000` in production                                | `securityHeaders.test.ts`, [#1]; cleared by the rescan                                                                          |
+| Missing Anti-clickjacking header                                        | Medium   | Fixed     | `X-Frame-Options: DENY`, `frame-ancestors 'none'`               | `securityHeaders.test.ts`, [#1]; cleared by the rescan                                                                          |
+| CSP config allows inline CSS                                            | Low      | Fixed     | `style-src 'self'`; sonner's run-time `<style>` ships as a file | `csp.test.ts`, `apps/web/build/sonnerStyles.test.ts`, [#14]; Aikido still listed it at 11:25, pending a rescan of the new build |
+| DATABASE_URL can disable TLS for remote Postgres connections            | Medium   | Fixed     | A remote host without TLS stops the server at start             | `packages/partners/src/postgres/tls.test.ts`, [#17]                                                                             |
+| Production Postgres connections do not authenticate the database server | Critical | Not fixed | See "Not fixed, and why"                                        | Rule: `postgres/tls.test.ts`, [#17]                                                                                             |
+| Image scan: two system packages behind on fixes                         | –        | Changed   | The image's last stage runs `apt-get upgrade` at build          | `Dockerfile` line 30, [#1]                                                                                                      |
 
 ### Logs and errors
 
@@ -96,17 +96,18 @@ never from the client.
 
 ### Scripts and repository
 
-These are build-time tools, never run by the server.
+The first four are build-time tools, never run by the server. The last three are scanner findings
+on developer tools, a constant in the code and the GitHub account.
 
-| Finding (Aikido's words)                                                          | Severity | Verdict        | How                                                                | Proof                                  |
-| --------------------------------------------------------------------------------- | -------- | -------------- | ------------------------------------------------------------------ | -------------------------------------- |
-| Symlink bypasses reference-image directory containment                            | Medium   | Fixed          | Every path is resolved with `realpath` and must stay in its folder | `scripts/diagram/paths.test.ts`, [#16] |
-| Unvalidated diagram version enables path traversal across diagram tooling         | Medium   | Fixed          | A version must match `v<number>`                                   | `scripts/diagram/paths.test.ts`, [#16] |
-| The reference-size limit is enforced only after the whole file is read            | Medium   | Fixed          | The size is checked with `stat` before the read                    | `scripts/diagram/paths.test.ts`, [#16] |
-| Diagram generation follows attacker-controlled output symlinks                    | Low      | Fixed          | An output that links outside its folder is refused                 | `scripts/diagram/paths.test.ts`, [#16] |
-| Potential file inclusion attack via reading file (22, in `verify.ts` and helpers) | Medium   | False alarm    | Test tools reading paths from their own arguments                  | –                                      |
-| Detected a Generic API Key (2, in `memberRules.ts`)                               | High     | False alarm    | The first-password alphabet, not a key                             | –                                      |
-| GitHub organization should enforce an IP allow list                               | Medium   | Not applicable | A personal account, not an organisation                            | –                                      |
+| Finding (Aikido's words)                                                                        | Severity | Verdict        | How                                                                                                                   | Proof                                  |
+| ----------------------------------------------------------------------------------------------- | -------- | -------------- | --------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| Symlink bypasses reference-image directory containment                                          | Medium   | Fixed          | Every path is resolved with `realpath` and must stay in its folder                                                    | `scripts/diagram/paths.test.ts`, [#16] |
+| Unvalidated diagram version enables path traversal across diagram tooling                       | Medium   | Fixed          | A version must match `v<number>`                                                                                      | `scripts/diagram/paths.test.ts`, [#16] |
+| The reference-size limit is enforced only after the whole file is read                          | Medium   | Fixed          | The size is checked with `stat` before the read                                                                       | `scripts/diagram/paths.test.ts`, [#16] |
+| Diagram generation follows attacker-controlled output symlinks                                  | Low      | Fixed          | An output that links outside its folder is refused                                                                    | `scripts/diagram/paths.test.ts`, [#16] |
+| Potential file inclusion attack via reading file (22, in the browser-check and diagram scripts) | Medium   | False alarm    | Developer tools reading paths from their own arguments; the diagram scripts now also keep paths in their folder (#16) | –                                      |
+| Detected a Generic API Key (2, in `memberRules.ts`)                                             | High     | False alarm    | The first-password alphabet, not a key                                                                                | –                                      |
+| GitHub organization should enforce an IP allow list                                             | Medium   | Not applicable | A personal account, not an organisation                                                                               | –                                      |
 
 ## By design, with the reason
 

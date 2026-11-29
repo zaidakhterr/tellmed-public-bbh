@@ -860,7 +860,7 @@ back depends on the final `action` (offered times and emergencies can't). Later 
   `requireEither` sets whichever is signed in; each answers 401 JSON otherwise. Type a route's chain
   with `new Hono<PatientEnv>()` (or `StaffEnv`, `EitherEnv`) or put the middleware on the route.
   A patient's texted link (`createPatientLink(patientId, minutes = 30)`) starts a patient session
-  when opened (`startPatientSession`): `tm_patient` holds the session's own token for 90 days,
+  when the person presses Continue on its sign-in page (`startPatientSession`): `tm_patient` holds the session's own token for 90 days,
   renewed by a use over a day after the last renewal (see Patient entry); `endPatientSession`
   signs out. Staff log in at `POST /api/clinic/login` and get `tm_staff` (7 days). Only SHA-256 hashes of tokens are
   stored; passwords use scrypt.
