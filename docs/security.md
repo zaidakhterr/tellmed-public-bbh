@@ -14,15 +14,20 @@ what Aikido's AI code review found, with a verdict on each finding.
 - **An enforced Content-Security-Policy** (`apps/server/src/csp.ts`, tested): scripts only from the
   app's own origin and the built page's inline scripts by SHA-256 hash; no eval, no frames, no
   objects, no other hosts except the speech service's WebSocket.
-- **Tokens and passwords are never stored in the clear.** Patient link tokens and staff session
-  tokens are random and stored only as SHA-256 hashes; staff passwords use scrypt. Cookies are
+- **Tokens and passwords are never stored in the clear.** Patient link tokens, patient session
+  tokens and staff session tokens are random and stored only as SHA-256 hashes; staff passwords use scrypt. Cookies are
   `HttpOnly`, `SameSite=Lax` and `Secure` in production. The request log hides the token of a
   sign-in link (`apps/server/src/logRedact.ts`).
 - **The sign-in link goes by text.** With SMS keys, `POST /api/patient/start` never hands the
   link to the browser (`apps/server/src/patient/startAnswer.ts`, tested), and the texted link's
   address is the server's own (`PUBLIC_ORIGIN`), never a request header
-  (`apps/server/src/patient/smsOrigin.ts`). What remains: the phone number is the only factor, and
-  the link is a bearer token for 24 hours, so whoever has the phone or the text has the session.
+  (`apps/server/src/patient/smsOrigin.ts`). Opening the link starts a session of its own, so the
+  link's token is never the cookie (`apps/server/src/patient/sessionRules.ts`, tested). What
+  remains: the phone number is the only factor; the texted link is a bearer token for 30 minutes
+  (it may be opened more than once in that time, as a message app's preview opens it too), so
+  whoever has the phone or the text then gets a session; and a session lasts until the patient
+  signs out (on the call screen) or until 90 days pass without a use, so whoever holds the
+  signed-in phone stays signed in.
   Two demo switches weaken this on purpose and are off by default: `SIGNIN_LINK_ON_SCREEN=true`
   shows the link on screen, so anyone who can type a phone number can sign in as that patient,
   and `DEMO_ACCOUNTS=true` signs in as any staff account of the demo clinic without a password.
@@ -65,7 +70,7 @@ The review read an earlier copy of the repository; each verdict below was checke
 | Cross-clinic staff email enumeration and global address reservation                                                 | **Accepted.** Emails are unique across clinics because sign-in is by email; only an admin can probe, and gets one neutral answer.                                                                                                                        |
 | Generic API key detected in `memberRules.ts` (2)                                                                    | **Not a secret.** The password alphabet constant, not a key.                                                                                                                                                                                             |
 | Unauthenticated patient-start endpoint issues a live patient login token                                            | **Fixed here.** With SMS keys the link goes only by text, never in the answer, also when the text fails (`startAnswer.test.ts`); shown only without keys or with the demo switch `SIGNIN_LINK_ON_SCREEN=true`.                                           |
-| Login CSRF via the token-only magic-link GET                                                                        | **Accepted for the prototype.** A forged link signs the victim into the attacker's patient account, not the reverse; links last 24 hours.                                                                                                                |
+| Login CSRF via the token-only magic-link GET                                                                        | **Accepted for the prototype.** A forged link signs the victim into the attacker's patient account, not the reverse; links last 30 minutes.                                                                                                              |
 | Patient-start permits clinic-branded SMS; unbounded link rows; cap bypassed across processes                        | **Accepted for the prototype.** Fixed text, per-number and hourly cap, one server process; no per-IP rate limit yet.                                                                                                                                     |
 | Repeated model-backed work; transcript growth without a cumulative limit                                            | **Accepted for the prototype.** Signed-in patients only, one turn at a time per intake; no per-IP rate limit yet.                                                                                                                                        |
 | Gradium session capacity; unmetered browser credentials                                                             | **Accepted for the prototype.** Signed-in patients and staff only; the key allows two sessions (README, Known limits).                                                                                                                                   |

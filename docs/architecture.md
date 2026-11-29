@@ -84,6 +84,7 @@ erDiagram
   specialties ||--o{ doctor_specialties : "covered by"
   doctors ||--o{ doctor_hours : works
   patients ||--o{ patient_links : "signs in with"
+  patients ||--o{ patient_sessions : "signed in as"
   patients ||--o{ intakes : starts
   intakes ||--o{ intake_turns : "is said in"
   intakes ||--o{ intake_pins : "is pinned on"
@@ -147,7 +148,9 @@ erDiagram
 Intakes and appointments also carry their clinic's id; those lines are left out of the picture.
 
 - **Sessions** are cookies holding a random token; only its SHA-256 hash is stored
-  (`patient_links`, `staff_sessions`). Staff passwords are stored as scrypt hashes.
+  (`patient_sessions`, `staff_sessions`). A patient's texted link (`patient_links`, also hashed)
+  is good for 30 minutes and starts a patient session when opened; that session lasts 90 days
+  and is renewed by a use over a day after the last renewal, until the patient signs out. Staff passwords are stored as scrypt hashes.
 - **`intakes.facts`** holds what the patient has said so far (complaint, location, onset, …) and
   the engine's two flags: which questions were already asked, and where the body picture stands.
   The "standing action" the screen acts on (`none`, `offer_slots`, `finish`, `emergency`) is
