@@ -84,7 +84,8 @@ Preconditions:
   `/api/pins` GET and PUT 404, the open intake's (no appointment) 404; her own appointment 200
   with its report, her own intake's marks 200, PUT 403; `report_started_at` stays null. The
   report is put back. At 390×844 the address shows "not found". Shot `demir-not-found`. Then as
-  reception the same appointment (with report), marks and the open intake's marks answer 200.
+  reception the same appointment (with report) and marks answer 200; a fresh intake with no
+  appointment answers 404 on `/api/pins` (staff reach an intake only through an appointment).
 - **Sign out.** `ctx.signOutStaff()` (opens the menu first on a phone); `/api/clinic/me` 401.
 - **Other clinic.** The drive inserts a clinic and a staff account into the run's schema, signs
   in through `POST /api/clinic/login`: a demo appointment answers 404, the list is empty, and
