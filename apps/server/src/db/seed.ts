@@ -20,13 +20,13 @@ import {
   caseIntake,
   casePins,
   cases,
-  casesFor,
   type SeedIntake,
   type SeedPatient,
   type SpecialtyKey,
 } from "./seedCases.ts";
 import {
   assignPatients,
+  caseOf,
   hasIntake,
   type PlanDoctor,
   planAppointments,
@@ -878,8 +878,7 @@ async function seedCalendar(sql: TransactionSql, today: string): Promise<number>
     if (!v) continue;
 
     // A returning patient comes with another complaint.
-    const options = casesFor(v.specialty, v.patient.band);
-    const c = options[(v.patient.n * 7 + v.visit * 3) % options.length] ?? caseByKey("cold");
+    const c = caseOf(v, pools) ?? caseByKey("cold");
     const withIntake = hasIntake(a, today);
     const intakeId = withIntake ? seedId(5, a.n) : null;
 

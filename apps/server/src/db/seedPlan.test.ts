@@ -5,6 +5,7 @@ import { freeSlots, zonedInstant } from "../booking/slots.ts";
 import { caseIntake, casePins, cases, casesFor, knownSpot } from "./seedCases.ts";
 import {
   assignPatients,
+  caseOf,
   dayCounts,
   fullDay,
   hasIntake,
@@ -325,5 +326,37 @@ test("a case's intake follows the app's order, agent first, with quotes said in 
         );
       }
     }
+  }
+});
+
+test("every case comes up, and a group's first visits don't all share one case", () => {
+  const pools = seedPools();
+  const planned = planAppointments(runDays[0] ?? "", doctors, []);
+  const visits = assignPatients(planned, doctors, pools);
+  const used = new Set<string>();
+  const firstCases = new Map<string, Set<string>>();
+
+  for (const v of visits.values()) {
+    const c = caseOf(v, pools);
+
+    assert.ok(c, `${v.specialty} ${v.patient.band} has a case`);
+    assert.ok(c.ages.includes(v.patient.band) && c.specialty === v.specialty, c.key);
+    used.add(c.key);
+
+    if (v.visit === 0) {
+      const group = `${v.specialty} ${v.patient.band}`;
+
+      firstCases.set(group, (firstCases.get(group) ?? new Set()).add(c.key));
+    }
+  }
+
+  for (const c of cases) assert.ok(used.has(c.key), `${c.key} is used`);
+
+  for (const [group, keys] of firstCases) {
+    const size = Object.values(pools)
+      .flat()
+      .filter((p) => `${p.band}` === group.split(" ")[1]).length;
+
+    if (size > 1) assert.ok(keys.size > 1, `${group} first visits vary`);
   }
 });

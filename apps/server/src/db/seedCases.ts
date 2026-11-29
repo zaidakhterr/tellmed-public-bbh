@@ -433,7 +433,7 @@ export const cases: readonly Case[] = [
   {
     key: "rash",
     specialty: "general",
-    ages: ["child", "adult", "senior"],
+    ages: ["adult", "senior"],
     says: "I have an itchy red rash on my forearms.",
     complaint: "Itchy rash on both forearms",
     summary:
@@ -482,7 +482,7 @@ export const cases: readonly Case[] = [
   {
     key: "appendix",
     specialty: "general",
-    ages: ["child", "adult"],
+    ages: ["adult"],
     says: "I've had pain low on the right of my belly since this morning.",
     complaint: "Right lower abdominal pain",
     summary:
@@ -790,7 +790,7 @@ export const cases: readonly Case[] = [
     better: s("Ice and keeping it up help.", "Better with ice and elevation"),
     other: s("A bruise is coming out.", "Bruising"),
     history: "Sprained the same ankle two years ago",
-    medications: "Ibuprofen 400 mg",
+    medications: "Ibuprofen as needed",
     allergies: "None known",
     redFlags: "None",
     pins: [

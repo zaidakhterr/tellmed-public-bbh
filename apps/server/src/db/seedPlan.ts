@@ -7,7 +7,13 @@
  * week thins out, and a slot that is already taken (an earlier seeded row, a real booking) is
  * placed around.
  */
-import { type AgeBand, type SeedPatient, type SpecialtyKey } from "./seedCases.ts";
+import {
+  type AgeBand,
+  type Case,
+  casesFor,
+  type SeedPatient,
+  type SpecialtyKey,
+} from "./seedCases.ts";
 
 export type PlanHours = { weekday: number; starts: string; ends: string };
 
@@ -264,6 +270,23 @@ export function assignPatients(
   }
 
   return visits;
+}
+
+/**
+ * The case a visit comes with: the patients of one specialty and age take that group's cases
+ * in turn (so a group's first visits differ), and a return visit moves three cases on.
+ */
+export function caseOf(v: Visit, pools: Pools): Case | undefined {
+  const options = casesFor(v.specialty, v.patient.band);
+  let position = 0;
+
+  for (const p of pools[v.specialty]) {
+    if (p.n === v.patient.n) break;
+
+    if (p.band === v.patient.band) position++;
+  }
+
+  return options[(position + v.visit * 3) % options.length];
 }
 
 /**
