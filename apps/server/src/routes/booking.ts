@@ -109,6 +109,9 @@ export const booking = new Hono<PatientEnv>()
     async (c) => {
       const body = c.req.valid("json");
 
+      // The owner first: another patient's intake id never enters that intake's queue or lock.
+      if (!(await intakeOf(body.intakeId, c.var.patient.id))) return c.json(notFound, 404);
+
       // After the intake's turn in flight (here or on another instance), so the booking and an
       // emergency turn never overlap, and the report reads the whole conversation.
       const answer = await exclusive(body.intakeId, () => book(c.var.patient.id, body));

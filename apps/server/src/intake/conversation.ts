@@ -40,6 +40,7 @@ import {
   listTurns,
   markCount,
   markEmergency,
+  ownsIntake,
   saveBasics,
   saveFacts,
   setLanguage,
@@ -272,12 +273,15 @@ async function schedulingTurn({
  * body picture. Before the offer the agent asks the intake questions; after
  * it, the turn is about the appointment time only.
  */
-export function takeTurn(
+export async function takeTurn(
   patientId: string,
   intakeId: string,
   input: TurnInput,
   events: TurnEvents = {},
 ): Promise<TurnResult | Refused | undefined> {
+  // The owner first: another patient's id never enters the intake's queue or lock.
+  if (!(await ownsIntake(patientId, intakeId))) return undefined;
+
   return exclusive(intakeId, () => runTurn(patientId, intakeId, input, events));
 }
 
@@ -500,11 +504,13 @@ async function saveReply(turn: OpenTurn, { answer, specialties }: Draft): Promis
  * agent asks once more in one short line; after that it counts as "can't
  * show it", and the conversation goes on without the picture.
  */
-export function skipBodyMap(
+export async function skipBodyMap(
   patientId: string,
   intakeId: string,
   language?: Language,
 ): Promise<TurnResult | Busy | undefined> {
+  if (!(await ownsIntake(patientId, intakeId))) return undefined;
+
   return exclusive(intakeId, () => runBodySkipped(patientId, intakeId, language));
 }
 
@@ -553,7 +559,9 @@ async function runBodySkipped(
  * the response. It waits for a turn still being saved, so the report reads the
  * whole conversation and no reply lands after the close.
  */
-export function finishIntake(patientId: string, intakeId: string): Promise<boolean | Busy> {
+export async function finishIntake(patientId: string, intakeId: string): Promise<boolean | Busy> {
+  if (!(await ownsIntake(patientId, intakeId))) return false;
+
   return exclusive(intakeId, () => runFinish(patientId, intakeId));
 }
 
