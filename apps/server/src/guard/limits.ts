@@ -101,6 +101,21 @@ export const loginFailures = {
   },
 };
 
+/**
+ * Report jobs a clinic's page restarts (`GET /api/clinic/appointments/:id`), per intake. The claim
+ * already keeps it to one a minute (`claimReport`); this caps a report that keeps failing at six
+ * restarts an hour, however often the page is read. Not a request limit (the page still answers),
+ * so `RATE_LIMITS=off` leaves it on.
+ */
+export const reportRetryLimit: Limit = { limit: 6, windowMs: 60 * 60_000 };
+
+const reportRetries = createLimiter(reportRetryLimit);
+
+/** Whether a clinic's page may restart this intake's report job now. */
+export function reportRetryAllowed(intakeId: string, now = Date.now()): boolean {
+  return reportRetries.take(intakeId, now).ok;
+}
+
 /** The rule for a request by method and path, before any route runs. */
 export function ruleFor(method: string, path: string): keyof typeof rateLimits | undefined {
   if (!["POST", "PUT", "PATCH", "DELETE"].includes(method.toUpperCase())) return undefined;

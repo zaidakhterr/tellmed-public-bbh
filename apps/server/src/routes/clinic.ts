@@ -13,7 +13,7 @@ import {
   saveClinicSettings,
 } from "../clinic/settings.ts";
 import { staffByEmail } from "../db/sessions.ts";
-import { loginFailures, maxEmailLength } from "../guard/limits.ts";
+import { loginFailures, maxEmailLength, reportRetryAllowed } from "../guard/limits.ts";
 import { retryStuckReport } from "../intake/report.ts";
 import { reportPhase } from "../intake/reportJob.ts";
 import {
@@ -140,11 +140,14 @@ export const clinic = new Hono()
     if (!appointment) return c.json({ error: "appointment not found" }, 404);
 
     // A report that never came (its job failed or never started) is tried again; the claim
-    // keeps it to one job, and only for intakes completed over a minute ago.
+    // keeps it to one job a minute, only for intakes completed over a minute ago, and
+    // `reportRetryAllowed` to six restarts an hour per intake, however often this is read.
     const { intakeId, intakeStatus, report } = appointment;
     const owed = intakeStatus && reportPhase(intakeStatus, report !== null) === "owed";
 
-    if (appointment.clinical && intakeId && owed) retryStuckReport(intakeId);
+    if (appointment.clinical && intakeId && owed && reportRetryAllowed(intakeId)) {
+      retryStuckReport(intakeId);
+    }
 
     return c.json({ timezone, appointment });
   })
