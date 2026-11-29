@@ -69,11 +69,6 @@ const allowed: [string, TlsInput, TlsSetting][] = [
     { url: remote, ca: caPem, production: true },
     { rejectUnauthorized: true, ca: caPem },
   ],
-  [
-    "production, the insecure switch is still the one way out",
-    { url: remote, insecure: "true", production: true },
-    "require",
-  ],
   ["production, local stays plain", { url: local, production: true }, false],
   // The hosts postgres.js really connects to decide local or remote.
   [
@@ -107,6 +102,16 @@ const allowed: [string, TlsInput, TlsSetting][] = [
 ];
 
 const refused: [string, TlsInput, string][] = [
+  [
+    "production, the insecure switch",
+    { url: remote, insecure: "true", production: true },
+    "DATABASE_TLS_INSECURE=true is not accepted in production",
+  ],
+  [
+    "production, the insecure switch with sslmode=disable",
+    { url: `${remote}?sslmode=disable`, insecure: "true", production: true },
+    "DATABASE_TLS_INSECURE=true is not accepted in production",
+  ],
   [
     "remote sslmode=disable",
     { url: `${remote}?sslmode=disable` },

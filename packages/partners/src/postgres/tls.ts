@@ -16,9 +16,10 @@
  *   Node's public roots without a CA, so a database signed by a private CA
  *   fails to connect until DATABASE_CA_CERT names it. Outside production it is
  *   otherwise encrypted without checking the server, with a warning.
- * - `DATABASE_TLS_INSECURE=true` is the one way round that for a remote host:
- *   encrypted without checking the server (or plain for `sslmode=disable`),
- *   with a warning.
+ * - `DATABASE_TLS_INSECURE=true` is the one way round that for a remote host,
+ *   outside production only: encrypted without checking the server (or plain
+ *   for `sslmode=disable`), with a warning. In production it is refused, so a
+ *   production server never talks to an unverified remote database.
  */
 
 /** What postgres.js takes as `ssl`: false is plain text, the object goes to `tls.connect`. */
@@ -170,6 +171,13 @@ export function tlsPlan(input: TlsInput): TlsPlan {
   }
 
   if (insecureOn(input.insecure)) {
+    if (input.production)
+      return {
+        ok: false,
+        error:
+          "DATABASE_TLS_INSECURE=true is not accepted in production: set DATABASE_CA_CERT to the CA the database is signed with",
+      };
+
     if (mode === "disable")
       return {
         ok: true,

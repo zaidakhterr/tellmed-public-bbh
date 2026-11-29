@@ -1,9 +1,9 @@
 /**
- * What `POST /api/patient/start` answers. The sign-in link is a bearer token, so it goes to the
- * browser only when the demo switch `SIGNIN_LINK_ON_SCREEN` is exactly `true`, or, outside
- * production, when no text can carry it (Vonage has no keys: a fresh clone and the browser
- * drives). A production server without keys and without the switch shows no link: nobody can sign
- * in as a phone number they only typed. Otherwise the answer says only whether the text went out,
+ * What `POST /api/patient/start` answers. The sign-in link is a bearer token, so a production
+ * server never puts it in the answer: there it goes by text alone, and nobody can sign in as a
+ * phone number they only typed. Outside production it goes to the browser when the demo switch
+ * `SIGNIN_LINK_ON_SCREEN` is exactly `true`, or when no text can carry it (Vonage has no keys: a
+ * fresh clone and the browser drives). Otherwise the answer says only whether the text went out,
  * also when it failed or the cap held it back: never the link as a fallback. Pure, so it is tested
  * without a server.
  */
@@ -23,11 +23,11 @@ export type StartInput = {
 
 export type OnScreenInput = Pick<StartInput, "smsConfigured" | "onScreenSwitch" | "production">;
 
-/** The switch exactly `true`, or no SMS keys outside production. */
+/** Never in production. Outside it: the switch exactly `true`, or no SMS keys. */
 export function linkOnScreen(input: OnScreenInput): boolean {
-  if (input.onScreenSwitch === "true") return true;
+  if (input.production) return false;
 
-  return !input.production && !input.smsConfigured;
+  return input.onScreenSwitch === "true" || !input.smsConfigured;
 }
 
 export function startAnswer(input: StartInput): StartAnswer {

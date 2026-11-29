@@ -39,9 +39,9 @@ pnpm db:seed   # demo data only
 | `PUBLIC_ORIGIN`                                     | no      | the public `https:` address, e.g. `https://tellmed.example`; else no SMS                                          |
 | `CLIENT_ADDRESS_HEADER`                             | no      | `CF-Connecting-IP` behind Cloudflare, for the rate limits; unset: socket                                          |
 | `DATABASE_CA_CERT`                                  | no      | the database's CA (PEM, one line or a path); needed for a provider with its own CA, as production always verifies |
-| `DATABASE_TLS_INSECURE`                             | no      | `true` only to roll back: TLS without any check, with a warning                                                   |
+| `DATABASE_TLS_INSECURE`                             | no      | Not accepted in production: the server stops at start when it is `true`                                           |
 | `DEMO_ACCOUNTS`                                     | no      | `true` only for a public demo: the Demo button signs in with no password                                          |
-| `SIGNIN_LINK_ON_SCREEN`                             | no      | `true` only for a demo: the one way production shows the link, so a number signs in                               |
+| `SIGNIN_LINK_ON_SCREEN`                             | no      | Does not count in production: the link is never shown there, only texted                                          |
 | `DB_SCHEMA`                                         | no      | leave unset for `public`                                                                                          |
 | `GEMINI_MODEL*`, `GRADIUM_VOICE_ID*`, `VONAGE_FROM` | no      | only to override the defaults                                                                                     |
 

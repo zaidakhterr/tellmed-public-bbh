@@ -17,7 +17,7 @@ test("no link made, none shown", () => {
   );
 });
 
-test("the sign-in link reaches the browser only with the demo switch, or without SMS keys outside production", () => {
+test("the sign-in link reaches the browser only outside production: with the demo switch, or without SMS keys", () => {
   const table: [
     production: boolean,
     smsConfigured: boolean,
@@ -30,11 +30,11 @@ test("the sign-in link reaches the browser only with the demo switch, or without
     // Production, no Vonage keys, switch off: no link, so no sign-in by a typed number.
     [true, false, undefined, false, { texted: false }],
     [true, false, "1", false, { texted: false }],
-    // Production, no keys, the demo switch exactly `true`: shown.
-    [true, false, "true", false, { texted: false, link }],
-    // Keys and the demo switch exactly `true`: texted and shown, in production or not.
+    // Production, the demo switch exactly `true`: it does not count there, with keys or without.
+    [true, false, "true", false, { texted: false }],
+    [true, true, "true", true, { texted: true }],
+    // Development, keys and the demo switch exactly `true`: texted and shown.
     [false, true, "true", true, { texted: true, link }],
-    [true, true, "true", true, { texted: true, link }],
     // Keys, switch off, text sent: the phone carries the link, the browser gets none.
     [false, true, undefined, true, { texted: true }],
     [true, true, undefined, true, { texted: true }],

@@ -10,8 +10,8 @@ body picture, instead of filling in a long form. Built at Big Berlin Hack (submi
 - **Clinic portal** (`/clinic`, reached only by its address): staff sign in (reception, admin or a doctor) and land on a week
   calendar of appointments; each opens with its report and the pinned body picture.
 
-The whole journey works as a prototype: phone sign-in (the link is texted, and shown on screen with
-`SIGNIN_LINK_ON_SCREEN=true`, or outside production while Vonage has no keys), a typed or spoken conversation, body pins, booking, and the clinic's view with the report.
+The whole journey works as a prototype: phone sign-in (the link is texted, and shown on screen only outside production: with
+`SIGNIN_LINK_ON_SCREEN=true`, or while Vonage has no keys), a typed or spoken conversation, body pins, booking, and the clinic's view with the report.
 The `journey` drive of the `verify-tellmed` skill proves it in one command.
 
 ## Layout
@@ -507,12 +507,12 @@ a real clinic: anyone who can open the page could act as any of its staff. The v
 launcher turns it on for its throwaway runs.
 
 **Sign-in link on screen** (`SIGNIN_LINK_ON_SCREEN`, `patient/startAnswer.ts`): the patient-side
-counterpart, a demo switch off by default. With Vonage keys, `POST /api/patient/start` answers
-only `{ texted }` and the link goes by text alone; exactly `true` puts the link in the answer as
-well, so the screen shows it. Keep it off for a real clinic: anyone who can type a phone number
-can then sign in as that patient. In production (`NODE_ENV=production`) the switch is the only
-way the link is shown: without Vonage keys and without it, `/start` answers `{ texted: false }`
-and writes no row (`linkOnScreen` in `patient/startAnswer.ts`, `linkCanGo` in
+counterpart, a development switch off by default. With Vonage keys, `POST /api/patient/start` answers
+only `{ texted }` and the link goes by text alone; outside production, exactly `true` puts the
+link in the answer as well, so the screen shows it: anyone who can type a phone number can then
+sign in as that patient. In production (`NODE_ENV=production`) the link is never shown and the
+switch does not count: with Vonage keys it goes by text alone, and without them `/start` answers
+`{ texted: false }` and writes no row (`linkOnScreen` in `patient/startAnswer.ts`, `linkCanGo` in
 `patient/linkRules.ts`). Outside production, without Vonage keys (the drives, a fresh clone) the
 link is always shown.
 
@@ -529,10 +529,10 @@ production (an `http:` one counts as unset); without it, outside production, the
 own origin only for `localhost`, `127.0.0.1` or `[::1]` (reached by any other host name it texts
 nothing), and no text at all in production, logged once as `sms held: …`; never the `Origin`
 header); a text that fails is
-logged as `sms failed: …` without the number or the token and answers `texted: false`. The link is in the answer only when
-`SIGNIN_LINK_ON_SCREEN` is exactly `true`, or outside production when Vonage has no keys (`patient/startAnswer.ts`, pure and tested; a demo
+logged as `sms failed: …` without the number or the token and answers `texted: false`. The link is in the answer only outside production, when
+`SIGNIN_LINK_ON_SCREEN` is exactly `true` or Vonage has no keys (`patient/startAnswer.ts`, pure and tested; a development
 switch, off by default: anyone who can type a phone number can then sign in as that patient);
-with keys and the switch off it never is, also when the text failed or the cap held it back.
+in production, and with keys and the switch off, it never is, also when the text failed or the cap held it back.
 The screen shows the link when it has one; texted without one, "open it on your phone"
 (`[data-testid="link-on-phone"]`); not texted without one, a line under the form to try again
 in a few minutes (`[data-testid="not-texted"]`), the form still usable; a patient has at most 5
@@ -905,8 +905,8 @@ back depends on the final `action` (offered times and emergencies can't). Later 
   verified: against `DATABASE_CA_CERT` (or the URL's `sslrootcert`), else Node's public roots, so a
   provider with its own CA fails to connect until `DATABASE_CA_CERT` is set (the start-up line
   names it). Outside production, without it the connection is encrypted only and start-up warns.
-  `DATABASE_TLS_INSECURE=true` (exactly) connects without checking, with a warning; it is the
-  one-step way back. Local means every host postgres.js could connect to (the last `host`
+  `DATABASE_TLS_INSECURE=true` (exactly) connects without checking, with a warning, outside
+  production only: a production server stops at start when it is set for a remote database. Local means every host postgres.js could connect to (the last `host`
   parameter, else the URL's hosts, else `PGHOST`; plus any `hostaddr`) is loopback or a unix
   socket (`driverHosts` in `postgres/tls.ts`). The start-up log names the mode (`database TLS: …`).
 - Sessions (`apps/server/src/session.ts`): `requirePatient` sets `c.var.patient` (id, clinicId,

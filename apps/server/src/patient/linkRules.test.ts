@@ -55,9 +55,9 @@ test("/start makes a link only when it goes somewhere, and never past five live 
       { create: false, text: false },
     ],
     [
-      "production, no keys, demo switch: shown",
+      "production, no keys, demo switch: nothing, the switch does not count there",
       { production: true, smsConfigured: false, onScreenSwitch: "true" },
-      { create: true, text: false },
+      { create: false, text: false },
     ],
     ["production, keys: texted", { production: true }, { create: true, text: true }],
   ];
@@ -76,7 +76,7 @@ test("a /start whose link could go nowhere writes nothing", () => {
     [
       "production, no keys, demo switch",
       { production: true, smsConfigured: false, onScreenSwitch: "true" },
-      true,
+      false,
     ],
     ["production, keys, no origin", { production: true, hasOrigin: false }, false],
   ];
